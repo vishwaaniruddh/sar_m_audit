@@ -1,0 +1,13 @@
+/node_modules/
+/dist/
+/api/config.php
+/api/storage/
+/.env
+/mobile/node_modules/
+/mobile/.expo/
+/mobile/.env
+/mobile/dist/
+/references_contact_sheet.jpg
+/image_reference/
+*.pptx
+*.log

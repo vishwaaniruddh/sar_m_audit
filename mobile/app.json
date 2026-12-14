@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "SarMAudit Field",
+    "slug": "sarmaudit-field",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "sarmaudit",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.sar.global.sarmauditfield",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture site audit evidence and visit verification photos.",
+        "NSLocationWhenInUseUsageDescription": "Record your location when you check in and out of an assigned site."
+      }
+    },
+    "android": {
+      "package": "com.sar.global.sarmauditfield",
+      "usesCleartextTraffic": true,
+      "permissions": ["CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"]
+    },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "Allow SarMAudit to take site audit proof photos." }],
+      ["expo-location", { "locationWhenInUsePermission": "Record GPS location at site check-in and check-out." }],
+      ["expo-notifications", { "color": "#3979cf" }],
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-sqlite", { "enableFTS": false }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}
