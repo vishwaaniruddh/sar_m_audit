@@ -139,6 +139,15 @@ function audit(PDO $pdo, ?int $actor, string $action, string $type, ?int $id, ar
     $stmt->execute([$actor, $action, $type, $id, $details ? json_encode($details, JSON_UNESCAPED_UNICODE) : null]);
 }
 function idParam(string $raw): int { if (!ctype_digit($raw) || (int)$raw < 1) respond(['error' => 'Invalid record ID.'], 400); return (int)$raw; }
+function ensureUserLocationColumns(PDO $pdo): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        if ($pdo->query("SHOW COLUMNS FROM users LIKE 'last_latitude'")->fetch()) return;
+        $pdo->exec('ALTER TABLE users ADD COLUMN last_latitude DECIMAL(10,7) NULL AFTER region, ADD COLUMN last_longitude DECIMAL(10,7) NULL AFTER last_latitude, ADD COLUMN last_accuracy DECIMAL(8,2) NULL AFTER last_longitude, ADD COLUMN last_location_at DATETIME NULL AFTER last_accuracy, ADD COLUMN last_site_id VARCHAR(64) NULL AFTER last_location_at');
+    } catch (Throwable) {}
+}
 
 $pdo = db($config);
 $GLOBALS['API_PDO'] = $pdo;
@@ -191,8 +200,25 @@ if ($resource === 'auth' && ($segments[1] ?? '') === 'me' && $method === 'GET') 
     respond(['user' => $currentUser, 'csrf_token' => $_SESSION['csrf'] ?? null]);
 }
 
+if ($resource === 'location' && $method === 'POST') {
+    $actor = requireUser(); requireCsrf();
+    ensureUserLocationColumns($pdo);
+    $d = body();
+    $lat = isset($d['latitude']) && is_numeric($d['latitude']) ? (float)$d['latitude'] : null;
+    $lng = isset($d['longitude']) && is_numeric($d['longitude']) ? (float)$d['longitude'] : null;
+    if ($lat === null || $lng === null || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+        respond(['error' => 'Valid GPS coordinates are required.'], 422);
+    }
+    $acc = isset($d['accuracy']) && is_numeric($d['accuracy']) ? round((float)$d['accuracy'], 2) : null;
+    $siteLabel = cleanText($d['site_id'] ?? null, 'Site ID', 64);
+    $stmt = $pdo->prepare('UPDATE users SET last_latitude=?, last_longitude=?, last_accuracy=?, last_location_at=NOW(), last_site_id=COALESCE(?, last_site_id) WHERE id=?');
+    $stmt->execute([$lat, $lng, $acc, $siteLabel, (int)$actor['id']]);
+    respond(['ok' => true, 'last_location_at' => date('Y-m-d H:i:s')]);
+}
+
 if ($resource === 'dashboard' && $method === 'GET') {
     requireManager();
+    ensureUserLocationColumns($pdo);
     $today = date('Y-m-d');
     $summary = [];
     $summary['active_sites'] = (int)$pdo->query("SELECT COUNT(*) FROM sites WHERE activity_status='active'")->fetchColumn();
@@ -207,7 +233,8 @@ if ($resource === 'dashboard' && $method === 'GET') {
     $recent = $pdo->query("SELECT v.id,v.visit_code,v.visit_status,v.check_in_at,v.incident_reported,s.site_id,s.city,s.state,b.name bank,u.full_name auditor_name,r.name auditor_role,(SELECT COUNT(*) FROM visit_answers a WHERE a.visit_id=v.id AND a.result='pass') passed,(SELECT COUNT(*) FROM visit_answers a WHERE a.visit_id=v.id AND a.result='fail') failed,(SELECT COUNT(*) FROM visit_answers a WHERE a.visit_id=v.id AND a.result IS NOT NULL) answered,(SELECT COUNT(*) FROM checklist_questions cq WHERE cq.template_id=v.checklist_template_id AND cq.activity_status='active') total_questions FROM visits v JOIN sites s ON s.id=v.site_id JOIN banks b ON b.id=s.bank_id JOIN users u ON u.id=v.auditor_id JOIN roles r ON r.id=u.role_id ORDER BY v.check_in_at DESC LIMIT 8")->fetchAll();
     $weeklyStmt = $pdo->prepare("SELECT DATE(check_in_at) visit_date,COUNT(*) visits,SUM(visit_status IN ('submitted','approved','escalated')) completed FROM visits WHERE check_in_at>=? AND check_in_at<? GROUP BY DATE(check_in_at) ORDER BY visit_date");
     $weeklyStmt->execute([date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day'))]);
-    respond(['summary'=>$summary,'recent_visits'=>$recent,'weekly'=>$weeklyStmt->fetchAll(),'as_of'=>$today]);
+    $teamLocations = $pdo->query("SELECT u.id,u.full_name,u.phone,u.region,r.name role,u.last_latitude,u.last_longitude,u.last_accuracy,u.last_location_at,u.last_site_id,(SELECT s2.site_id FROM visits v2 JOIN sites s2 ON s2.id=v2.site_id WHERE v2.auditor_id=u.id AND v2.visit_status='in_progress' AND DATE(v2.check_in_at)=CURDATE() ORDER BY v2.check_in_at DESC LIMIT 1) active_visit_site,(SELECT COUNT(*) FROM visits v3 WHERE v3.auditor_id=u.id AND DATE(v3.check_in_at)=CURDATE() AND v3.visit_status IN ('submitted','approved','escalated')) visits_done_today FROM users u JOIN roles r ON r.id=u.role_id WHERE u.activity_status='active' AND r.name IN ('housekeeper','technician') ORDER BY (u.last_location_at IS NULL), u.last_location_at DESC, u.full_name ASC")->fetchAll();
+    respond(['summary'=>$summary,'recent_visits'=>$recent,'weekly'=>$weeklyStmt->fetchAll(),'team_locations'=>$teamLocations,'as_of'=>$today]);
 }
 
 if ($resource === 'customers' || $resource === 'banks') {
@@ -248,7 +275,7 @@ if ($resource === 'sites') {
 }
 
 if ($resource === 'users') {
-    if($method==='GET'){requireManager();$stmt=$pdo->query('SELECT u.id,u.full_name,u.email,u.phone,u.region,u.activity_status,r.name role,u.created_at FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.full_name');respond($stmt->fetchAll());}
+    if($method==='GET'){requireManager();ensureUserLocationColumns($pdo);$stmt=$pdo->query('SELECT u.id,u.full_name,u.email,u.phone,u.region,u.activity_status,r.name role,u.created_at,u.last_latitude,u.last_longitude,u.last_accuracy,u.last_location_at,u.last_site_id FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.full_name');respond($stmt->fetchAll());}
     if($method==='POST'){$actor=requireManager();requireCsrf();$d=body();$name=cleanText($d['full_name']??null,'Full name',160,true);$email=strtolower(cleanText($d['email']??null,'Email',190,true));if(!filter_var($email,FILTER_VALIDATE_EMAIL))respond(['error'=>'Enter a valid email address.'],422);$role=cleanText($d['role']??null,'Role',32,true);if(!in_array($role,['admin','manager','housekeeper','technician'],true))respond(['error'=>'Choose a supported role.'],422);if($role==='admin'&&$actor['role']!=='admin')respond(['error'=>'Only an admin can create another admin.'],403);$password=(string)($d['password']??'');if(strlen($password)<8)respond(['error'=>'Set a password with at least 8 characters.'],422);$stmt=$pdo->prepare('SELECT id FROM roles WHERE name=?');$stmt->execute([$role]);$roleId=$stmt->fetchColumn();try{$stmt=$pdo->prepare('INSERT INTO users (role_id,full_name,email,phone,password_hash,region) VALUES (?,?,?,?,?,?)');$stmt->execute([$roleId,$name,$email,cleanText($d['phone']??null,'Phone',32),password_hash($password,PASSWORD_DEFAULT),cleanText($d['region']??null,'Region',100)]);$id=(int)$pdo->lastInsertId();audit($pdo,(int)$actor['id'],'created','user',$id,['role'=>$role]);respond(['id'=>$id,'full_name'=>$name,'email'=>$email,'role'=>$role],201);}catch(PDOException $e){if($e->getCode()==='23000')respond(['error'=>'A user with this email already exists.'],409);throw $e;}}
     if($method==='PATCH'&&$recordId){$actor=requireManager();requireCsrf();$d=body();$status=$d['activity_status']??'';if(!in_array($status,['active','inactive'],true))respond(['error'=>'Choose active or inactive status.'],422);$stmt=$pdo->prepare('UPDATE users SET activity_status=? WHERE id=?');$stmt->execute([$status,$recordId]);if(!$stmt->rowCount())respond(['error'=>'User not found or unchanged.'],404);audit($pdo,(int)$actor['id'],'status_changed','user',$recordId,['activity_status'=>$status]);respond(['ok'=>true]);}
 }
@@ -444,41 +471,30 @@ if ($resource === 'visits') {
                 foreach (['C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'] as $cand) {
                     if (is_file($cand)) { $fontPath = $cand; break; }
                 }
-                $bgCol = imagecolorallocatealpha($im, 8, 18, 34, 24);
-                $borderCol = imagecolorallocatealpha($im, 255, 255, 255, 80);
-                $white = imagecolorallocate($im, 255, 255, 255);
-                $sub = imagecolorallocate($im, 226, 236, 248);
-                $margin = max(18, intdiv($w, 40));
-                $padX = max(16, intdiv($w, 48));
-                $padY = max(12, intdiv($w, 68));
+                $line1 = 'DATETIME :' . $wmTime;
+                $line2 = 'ATM ID: ' . $wmSite;
+                $green = imagecolorallocate($im, 0, 255, 0);
+                $shadow = imagecolorallocatealpha($im, 0, 0, 0, 40);
+                $margin = max(14, intdiv($w, 45));
                 if ($fontPath && function_exists('imagettftext')) {
-                    $fontSize = max(20, min(46, intdiv($w, 24)));
-                    $subSize = max(17, $fontSize - 3);
-                    $b1 = imagettfbbox($fontSize, 0, $fontPath, $wmSite);
-                    $b2 = imagettfbbox($subSize, 0, $fontPath, $wmTime);
-                    $tw = max(abs($b1[2] - $b1[0]), abs($b2[2] - $b2[0]));
-                    $lh = (int)round($fontSize * 1.42);
-                    $boxW = $tw + ($padX * 2);
-                    $boxH = ($lh * 2) + ($padY * 2);
-                    $x1 = $margin;
-                    $y1 = $margin;
-                    $y2 = min($h, $y1 + $boxH);
-                    imagefilledrectangle($im, $x1, $y1, $x1 + $boxW, $y2, $bgCol);
-                    imagerectangle($im, $x1, $y1, $x1 + $boxW, $y2, $borderCol);
-                    imagettftext($im, $fontSize, 0, $x1 + $padX, $y1 + $padY + $fontSize, $white, $fontPath, $wmSite);
-                    imagettftext($im, $subSize, 0, $x1 + $padX, $y1 + $padY + $lh + $subSize, $sub, $fontPath, $wmTime);
+                    $fontSize = max(18, min(42, intdiv($w, 26)));
+                    $lh = (int)round($fontSize * 1.38);
+                    $x = $margin;
+                    $y1 = $margin + $fontSize;
+                    $y2 = $y1 + $lh;
+                    imagettftext($im, $fontSize, 0, $x + 2, $y1 + 2, $shadow, $fontPath, $line1);
+                    imagettftext($im, $fontSize, 0, $x, $y1, $green, $fontPath, $line1);
+                    imagettftext($im, $fontSize, 0, $x + 2, $y2 + 2, $shadow, $fontPath, $line2);
+                    imagettftext($im, $fontSize, 0, $x, $y2, $green, $fontPath, $line2);
                 } else {
-                    $fw = imagefontwidth(5);
                     $fh = imagefontheight(5);
-                    $boxW = (max(strlen($wmSite), strlen($wmTime)) * $fw) + ($padX * 2);
-                    $boxH = ($fh * 2) + ($padY * 3);
-                    $x1 = $margin;
+                    $x = $margin;
                     $y1 = $margin;
-                    $y2 = min($h, $y1 + $boxH);
-                    imagefilledrectangle($im, $x1, $y1, $x1 + $boxW, $y2, $bgCol);
-                    imagerectangle($im, $x1, $y1, $x1 + $boxW, $y2, $borderCol);
-                    imagestring($im, 5, $x1 + $padX, $y1 + $padY, $wmSite, $white);
-                    imagestring($im, 5, $x1 + $padX, $y1 + ($padY * 2) + $fh, $wmTime, $sub);
+                    $y2 = $y1 + $fh + 6;
+                    imagestring($im, 5, $x + 1, $y1 + 1, $line1, $shadow);
+                    imagestring($im, 5, $x, $y1, $line1, $green);
+                    imagestring($im, 5, $x + 1, $y2 + 1, $line2, $shadow);
+                    imagestring($im, 5, $x, $y2, $line2, $green);
                 }
                 match ($mime) {
                     'image/jpeg' => @imagejpeg($im, $destination, 86),

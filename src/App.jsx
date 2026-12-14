@@ -73,6 +73,25 @@ function time(value) {
 function roleLabel(role = '') {
   return role ? role.charAt(0).toUpperCase() + role.slice(1) : ''
 }
+function formatAgo(value) {
+  if (!value) return 'No location yet'
+  const ts = new Date(String(value).replace(' ', 'T')).getTime()
+  if (Number.isNaN(ts)) return '—'
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000))
+  if (diffMin < 2) return 'Live · Just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  return `${Math.floor(diffHr / 24)}d ago`
+}
+function isLocationLive(value) {
+  if (!value) return false
+  const ts = new Date(String(value).replace(' ', 'T')).getTime()
+  return !Number.isNaN(ts) && (Date.now() - ts) <= 10 * 60 * 1000
+}
+function mapUrl(lat, lng) {
+  return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`
+}
 
 function visitRow(row) {
   const failed = Number(row.failed || 0)
@@ -727,6 +746,7 @@ export default function App() {
                   onNavigate={navTo}
                   onView={openVisit}
                   onAddSite={() => setModal({ type: 'site' })}
+                  onRefresh={() => loadPage('Dashboard')}
                 />
               )}
 
@@ -936,8 +956,9 @@ function LoginPage({ onLogin, error }) {
   )
 }
 
-function Dashboard({ dashboard, viewer, visits, onNavigate, onView, onAddSite }) {
+function Dashboard({ dashboard, viewer, visits, onNavigate, onView, onAddSite, onRefresh }) {
   const summary = dashboard?.summary || {}
+  const teamLocations = dashboard?.team_locations || []
   const stats = [
     ['Active sites', summary.active_sites || 0, 'Locations in service', MapPin, 'blue'],
     ['Visits today', summary.visits_today || 0, `${summary.completed_today || 0} submitted`, ClipboardCheck, 'mint'],
@@ -1000,6 +1021,71 @@ function Dashboard({ dashboard, viewer, visits, onNavigate, onView, onAddSite })
           </button>
         </section>
       </div>
+
+      <section className="panel team-locations-panel">
+        <div className="panel-heading">
+          <div>
+            <div className="panel-kicker">LIVE STAFF TRACKING</div>
+            <h2>Field team locations</h2>
+          </div>
+          <div className="team-loc-head-actions">
+            <span className="api-live"><i /> Auto-updates every 15s</span>
+            <Button kind="secondary" className="small-button" onClick={onRefresh}>Refresh</Button>
+          </div>
+        </div>
+        {teamLocations.length ? (
+          <div className="team-loc-grid">
+            {teamLocations.map((person) => {
+              const hasCoords = person.last_latitude !== null && person.last_latitude !== undefined && person.last_longitude !== null && person.last_longitude !== undefined
+              const live = isLocationLive(person.last_location_at)
+              const activeSite = person.active_visit_site || person.last_site_id
+              return (
+                <div className="team-loc-card" key={person.id}>
+                  <div className="team-loc-top">
+                    <div className="person-cell">
+                      <Avatar name={person.full_name} tone={live ? 'blue' : 'slate'} />
+                      <span>
+                        <strong>{person.full_name}</strong>
+                        <small>{roleLabel(person.role)}{person.region ? ` · ${person.region}` : ''}</small>
+                      </span>
+                    </div>
+                    <span className={`loc-freshness ${live ? 'live' : hasCoords ? 'stale' : 'none'}`}>
+                      <i />{formatAgo(person.last_location_at)}
+                    </span>
+                  </div>
+                  <div className="team-loc-meta">
+                    <span>
+                      <strong>{activeSite ? `Site: ${activeSite}` : 'No active site'}</strong>
+                      <small>{Number(person.visits_done_today || 0)} completed today</small>
+                    </span>
+                    {hasCoords ? (
+                      <a
+                        className="map-link-btn"
+                        href={mapUrl(person.last_latitude, person.last_longitude)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <MapPin size={14} /> Open Map
+                      </a>
+                    ) : (
+                      <span className="muted small">Awaiting app GPS</span>
+                    )}
+                  </div>
+                  {hasCoords ? (
+                    <div className="team-loc-coords">
+                      {Number(person.last_latitude).toFixed(5)}, {Number(person.last_longitude).toFixed(5)}
+                      {person.last_accuracy ? ` (±${Math.round(Number(person.last_accuracy))}m)` : ''}
+                      {person.last_location_at ? ` · ${dateTime(person.last_location_at)}` : ''}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <EmptyState title="No field staff users yet" copy="Create housekeeper or technician accounts to track live field locations." />
+        )}
+      </section>
 
       <section className="panel visits-panel live-visits">
         <div className="panel-heading">
@@ -1764,27 +1850,50 @@ function UsersPage({ users, currentUserId, onAdd, onToggle }) {
         <div className="table-toolbar"><div><strong>Workspace users</strong><span className="count-chip">{users.length}</span></div></div>
         <div className="table-wrap" tabIndex={0}>
           <table>
-            <thead><tr><th>USER</th><th>ROLE</th><th>REGION</th><th>PHONE</th><th>STATUS</th><th /></tr></thead>
+            <thead><tr><th>USER</th><th>ROLE</th><th>REGION</th><th>PHONE</th><th>CURRENT LOCATION</th><th>STATUS</th><th /></tr></thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td><div className="person-cell"><Avatar name={user.full_name} /><span><strong>{user.full_name}</strong><small>{user.email}</small></span></div></td>
-                  <td><span className={`role-pill ${user.role}`}>{roleLabel(user.role)}</span></td>
-                  <td>{user.region || '—'}</td>
-                  <td>{user.phone || '—'}</td>
-                  <td><Status>{user.activity_status}</Status></td>
-                  <td>
-                    <Button
-                      kind="secondary"
-                      className="small-button"
-                      disabled={Number(user.id) === Number(currentUserId)}
-                      onClick={() => onToggle(user)}
-                    >
-                      {user.activity_status === 'active' ? 'Deactivate' : 'Activate'}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
+              {users.map((user) => {
+                const hasCoords = user.last_latitude !== null && user.last_latitude !== undefined && user.last_longitude !== null && user.last_longitude !== undefined
+                const live = isLocationLive(user.last_location_at)
+                return (
+                  <tr key={user.id}>
+                    <td><div className="person-cell"><Avatar name={user.full_name} /><span><strong>{user.full_name}</strong><small>{user.email}</small></span></div></td>
+                    <td><span className={`role-pill ${user.role}`}>{roleLabel(user.role)}</span></td>
+                    <td>{user.region || '—'}</td>
+                    <td>{user.phone || '—'}</td>
+                    <td>
+                      {hasCoords ? (
+                        <div className="user-loc-cell">
+                          <span className={`loc-freshness ${live ? 'live' : 'stale'}`}>
+                            <i />{formatAgo(user.last_location_at)}
+                          </span>
+                          <a
+                            className="user-map-link"
+                            href={mapUrl(user.last_latitude, user.last_longitude)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {Number(user.last_latitude).toFixed(4)}, {Number(user.last_longitude).toFixed(4)} ↗
+                          </a>
+                        </div>
+                      ) : (
+                        <span className="muted small">—</span>
+                      )}
+                    </td>
+                    <td><Status>{user.activity_status}</Status></td>
+                    <td>
+                      <Button
+                        kind="secondary"
+                        className="small-button"
+                        disabled={Number(user.id) === Number(currentUserId)}
+                        onClick={() => onToggle(user)}
+                      >
+                        {user.activity_status === 'active' ? 'Deactivate' : 'Activate'}
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           {users.length === 0 ? <EmptyState title="No users yet" copy="Create manager and field-staff accounts here." /> : null}

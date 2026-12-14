@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
-  FlatList, Modal, Pressable, SafeAreaView, StyleSheet, Text, View,
+  FlatList, Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View,
 } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useI18n, type LanguageOption } from '../i18n/I18nContext'
 import { VoiceTextInput } from './VoiceTextInput'
 
@@ -13,6 +14,15 @@ export function LanguageSwitcher({
   const { language, languageInfo, languages, setLanguage, t } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [kbHeight, setKbHeight] = useState(0)
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+    const s1 = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height || 0))
+    const s2 = Keyboard.addListener(hideEvt, () => setKbHeight(0))
+    return () => { s1.remove(); s2.remove() }
+  }, [])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -61,9 +71,9 @@ export function LanguageSwitcher({
       )}
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={styles.backdrop}>
+        <SafeAreaView style={styles.backdrop} edges={['top', 'bottom']}>
           <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, kbHeight > 0 && { marginBottom: kbHeight }]}>
             <View style={styles.sheetHead}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.sheetTitle}>🌐  {t('Select Language')}</Text>

@@ -5,7 +5,8 @@ import type {
 } from './data'
 import * as SecureStore from 'expo-secure-store'
 
-export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '')
+export const PRODUCTION_API_BASE = 'https://maudit.sarsspl.com/api'
+export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || PRODUCTION_API_BASE).replace(/\/$/, '')
 export const TOKEN_KEY = 'sarmaudit-field-access-token'
 export const USER_KEY = 'sarmaudit-field-user'
 
@@ -375,4 +376,16 @@ export async function syncDraft(draft: VisitDraft, token: string, questions: Aud
     status: 'synced',
     reviewStatus: 'submitted',
   }
+}
+
+export async function sendLocationPing(
+  token: string,
+  payload: { latitude: number; longitude: number; accuracy?: number; site_id?: string },
+): Promise<void> {
+  await request('location', {
+    method: 'POST',
+    token,
+    body: payload,
+    timeoutMs: 6000,
+  })
 }

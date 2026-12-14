@@ -3121,6 +3121,124 @@ thead .cal-sticky-col {
   font-weight: 500;
 }
 
+/* Field team live locations */
+.team-locations-panel {
+  margin-bottom: 20px;
+}
+
+.team-loc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.team-loc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.team-loc-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: #fafcff;
+  display: grid;
+  gap: 10px;
+}
+
+.team-loc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.loc-freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.loc-freshness i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.loc-freshness.live { background: #dcfce7; color: #166534; }
+.loc-freshness.live i { background: #16a34a; }
+.loc-freshness.stale { background: #fef3c7; color: #92400e; }
+.loc-freshness.stale i { background: #d97706; }
+.loc-freshness.none { background: #f1f5f9; color: var(--muted); }
+.loc-freshness.none i { background: #94a3b8; }
+
+.team-loc-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.team-loc-meta strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.team-loc-meta small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.map-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.map-link-btn:hover {
+  background: #dbeafe;
+}
+
+.team-loc-coords {
+  font-size: 11.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--border-soft);
+  padding-top: 8px;
+}
+
+.user-loc-cell {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.user-map-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand);
+  text-decoration: none;
+}
+
+.user-map-link:hover {
+  text-decoration: underline;
+}
+
 /* Responsive */
 @media (max-width: 1150px) {
   .sidebar { width: 224px; }

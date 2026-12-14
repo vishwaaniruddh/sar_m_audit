@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, Alert, AppState, Dimensions, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
-  RefreshControl, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View,
+  ActivityIndicator, Alert, AppState, Dimensions, Image, Keyboard, Modal, Platform, Pressable,
+  RefreshControl, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View,
   type ImageSourcePropType,
 } from 'react-native'
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CameraView, useCameraPermissions, type CameraView as CameraViewType } from 'expo-camera'
 import ViewShot from 'react-native-view-shot'
 import * as Location from 'expo-location'
@@ -15,7 +16,7 @@ import { SpeechProvider } from './src/context/SpeechContext'
 import { I18nProvider, useI18n } from './src/i18n/I18nContext'
 import {
   API_BASE, loadAssignedData, loadCalendar, loadVisitDetail, login, logout,
-  request, syncDraft, syncDraftProgress, TOKEN_KEY, USER_KEY,
+  request, sendLocationPing, syncDraft, syncDraftProgress, TOKEN_KEY, USER_KEY,
 } from './src/api'
 import {
   Answer, AppNotification, AuditQuestion, CalendarData, FieldUser, Proof,
@@ -86,6 +87,18 @@ function getInitials(name?: string) {
   return parts.map((p) => p[0]).slice(0, 2).join('').toUpperCase()
 }
 
+function useKeyboardHeight() {
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+    const s1 = Keyboard.addListener(showEvt, (e) => setHeight(e.endCoordinates?.height || 0))
+    const s2 = Keyboard.addListener(hideEvt, () => setHeight(0))
+    return () => { s1.remove(); s2.remove() }
+  }, [])
+  return height
+}
+
 function isDraftPendingSync(draft: VisitDraft) {
   if (draft.status === 'queued') return true
   if (draft.status === 'in_progress') {
@@ -136,6 +149,9 @@ function Button({
       ]}
     >
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.82}
         style={[
           s.buttonLabel,
           mode === 'primary' && s.buttonLabelPrimary,
@@ -143,7 +159,7 @@ function Button({
           mode === 'text' && s.buttonLabelText,
         ]}
       >
-        {icon ? `${icon}  ` : ''}{t(title)}
+        {icon ? `${icon} ` : ''}{t(title)}
       </Text>
     </Pressable>
   )
@@ -192,11 +208,13 @@ function ScreenHeader({ title, subtitle, right }: { title: string; subtitle: str
 
 export default function App() {
   return (
-    <I18nProvider>
-      <SpeechProvider>
-        <MainApp />
-      </SpeechProvider>
-    </I18nProvider>
+    <SafeAreaProvider>
+      <I18nProvider>
+        <SpeechProvider>
+          <MainApp />
+        </SpeechProvider>
+      </I18nProvider>
+    </SafeAreaProvider>
   )
 }
 
@@ -466,26 +484,50 @@ function MainApp() {
     return () => { alive = false }
   }, [])
 
+  const reportLiveLocation = useCallback(async (accessToken: string, siteIdLabel?: string) => {
+    try {
+      let perm = await Location.getForegroundPermissionsAsync()
+      if (!perm.granted) {
+        perm = await Location.requestForegroundPermissionsAsync()
+      }
+      if (!perm.granted) return
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+        .catch(() => Location.getLastKnownPositionAsync())
+      if (!pos?.coords) return
+      await sendLocationPing(accessToken, {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracy: pos.coords.accuracy ?? undefined,
+        site_id: siteIdLabel,
+      })
+    } catch {
+      // Silently ignore live ping errors when offline
+    }
+  }, [])
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && token) {
         refreshData(token, { notifyNewSites: true })
+        void reportLiveLocation(token, currentDraft?.site.site_id)
         getNotificationPermissionState().then(setNotifPermission).catch(() => {})
       }
     })
     return () => sub.remove()
-  }, [token, refreshData])
+  }, [token, refreshData, reportLiveLocation, currentDraft?.site.site_id])
 
   // Periodic polling while active so new assignments or manager review updates trigger notifications promptly
   useEffect(() => {
     if (!token) return
+    void reportLiveLocation(token, currentDraft?.site.site_id)
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') {
         refreshData(token, { notifyNewSites: true })
+        void reportLiveLocation(token, currentDraft?.site.site_id)
       }
     }, 60000)
     return () => clearInterval(timer)
-  }, [token, refreshData])
+  }, [token, refreshData, reportLiveLocation, currentDraft?.site.site_id])
 
   // Fast auto-retry loop when offline progress or queued audits are waiting to sync
   const hasPendingSync = drafts.some(isDraftPendingSync)
@@ -537,6 +579,7 @@ function MainApp() {
       } catch { /* ignore */ }
       hasLoadedSiteSnapshotRef.current = false
       await refreshData(result.access_token, { notifyNewSites: false })
+      void reportLiveLocation(result.access_token)
       const freshSites = (await loadCache()).sites
       if (freshSites.length > 0) {
         await pushNotification({
@@ -594,6 +637,9 @@ function MainApp() {
     setBusy('Getting GPS…')
     try {
       const gps = await getGps()
+      if (token) {
+        void sendLocationPing(token, { latitude: gps.latitude, longitude: gps.longitude, accuracy: gps.accuracy, site_id: site.site_id }).catch(() => {})
+      }
       const local = localId()
       const newDraft: VisitDraft = {
         localId: local,
@@ -961,7 +1007,7 @@ function MainApp() {
   const doneToday = doneTodayIds.size
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
       <View style={s.topbar}>
         <View style={s.brandLine}>
@@ -1109,13 +1155,19 @@ function MainApp() {
 
 function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string, password: string) => void }) {
   const { t } = useI18n()
+  const kbHeight = useKeyboardHeight()
+  const loginScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   return (
-    <SafeAreaView style={s.loginSafe}>
+    <SafeAreaView style={s.loginSafe} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.loginWrap}>
-        <ScrollView contentContainerStyle={s.loginScroll} keyboardShouldPersistTaps="handled">
+      <View style={s.loginWrap}>
+        <ScrollView
+          ref={loginScrollRef}
+          contentContainerStyle={[s.loginScroll, kbHeight > 0 && { paddingBottom: kbHeight + 28 }]}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>
             <LanguageSwitcher variant="header" />
           </View>
@@ -1139,6 +1191,7 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
               value={email}
               onChangeText={setEmail}
               speechFieldId="login-email"
+              onFocus={() => setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 140)}
             />
 
             <Text style={s.formLabel}>{t('Password').toUpperCase()}</Text>
@@ -1149,6 +1202,7 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
               secureTextEntry
               value={password}
               onChangeText={setPassword}
+              onFocus={() => setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 140)}
             />
 
             <Pressable
@@ -1166,7 +1220,7 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
           </View>
           <Text style={s.loginFooter}>GLOBAL SERVICES  ·  POWERED BY SAR</Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   )
 }
@@ -1480,12 +1534,23 @@ function VisitWizardScreen({
   onSubmit: () => void
 }) {
   const { t } = useI18n()
+  const kbHeight = useKeyboardHeight()
   const totalSteps = questions.length + 1
   const [stepIndex, setStepIndex] = useState(() => Math.min(draft.currentStep ?? 0, questions.length))
   const [stepNotice, setStepNotice] = useState('')
   const [savedFeedback, setSavedFeedback] = useState('')
   const [preview, setPreview] = useState<{ source: ImageSourcePropType; title: string; subtitle?: string } | null>(null)
   const stepScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const bodyScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const wizardCardYRef = useRef(0)
+  const fieldYRef = useRef<{ value: number; incident: number; note: number }>({ value: 0, incident: 0, note: 0 })
+
+  function scrollToField(key: 'value' | 'incident' | 'note') {
+    setTimeout(() => {
+      const targetY = Math.max(0, wizardCardYRef.current + fieldYRef.current[key] - 28)
+      bodyScrollRef.current?.scrollTo({ y: targetY, animated: true })
+    }, 150)
+  }
 
   useEffect(() => {
     if (stepIndex > questions.length) setStepIndex(questions.length)
@@ -1543,7 +1608,7 @@ function VisitWizardScreen({
   }
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
 
       <View style={s.visitTop}>
@@ -1612,8 +1677,13 @@ function VisitWizardScreen({
         </View>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.visitPage} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          ref={bodyScrollRef}
+          contentContainerStyle={s.visitPage}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {!isReviewStep && currentQuestion ? (
             <>
               <View style={s.miniSiteStrip}>
@@ -1623,7 +1693,10 @@ function VisitWizardScreen({
                 <Text style={s.miniGpsText}>GPS Check-in ✓</Text>
               </View>
 
-              <View style={s.wizardCard}>
+              <View
+                style={s.wizardCard}
+                onLayout={(e) => { wizardCardYRef.current = e.nativeEvent.layout.y }}
+              >
                 <View style={s.wizardCardMeta}>
                   <Pill label={currentQuestion.category.toUpperCase()} tone="blue" />
                   {needsPhoto ? <Pill label="PHOTO REQUIRED" tone="red" /> : null}
@@ -1635,7 +1708,10 @@ function VisitWizardScreen({
                 <Text style={s.wizardQuestionText}>{currentQuestion.question_text}</Text>
 
                 {currentQuestion.response_type === 'text' || currentQuestion.response_type === 'number' ? (
-                  <View style={{ marginTop: 16 }}>
+                  <View
+                    style={{ marginTop: 16 }}
+                    onLayout={(e) => { fieldYRef.current.value = e.nativeEvent.layout.y }}
+                  >
                     <Text style={s.formLabel}>
                       {currentQuestion.response_type === 'number' ? 'ENTER VALUE' : 'ENTER RESPONSE'}
                     </Text>
@@ -1643,9 +1719,10 @@ function VisitWizardScreen({
                       containerStyle={s.wizardTextInput}
                       value={currentAnswer?.value || ''}
                       keyboardType={currentQuestion.response_type === 'number' ? 'numeric' : 'default'}
-                      placeholder={currentQuestion.response_type === 'number' ? t('Tap mic to dictate') : t('Tap mic to dictate')}
+                      placeholder={t('Tap mic to dictate')}
                       onChangeText={(val) => onAnswer(currentQuestion, val.trim() ? 'pass' : undefined, val)}
                       speechFieldId={`wizard-q-${currentQuestion.id}-value`}
+                      onFocus={() => scrollToField('value')}
                     />
                     <View style={{ marginTop: 10, flexDirection: 'row', gap: 10 }}>
                       <AnswerChoice
@@ -1730,7 +1807,10 @@ function VisitWizardScreen({
 
                 {/* Incident details when incident question = fail */}
                 {isIncidentQuestion && currentAnswer?.result === 'fail' ? (
-                  <View style={s.incidentInputWrap}>
+                  <View
+                    style={s.incidentInputWrap}
+                    onLayout={(e) => { fieldYRef.current.incident = e.nativeEvent.layout.y }}
+                  >
                     <Text style={[s.formLabel, { color: C.red }]}>INCIDENT DETAILS * (REQUIRED)</Text>
                     <VoiceTextInput
                       value={draft.incidentNotes}
@@ -1742,12 +1822,16 @@ function VisitWizardScreen({
                       placeholder={t('Describe the incident clearly…')}
                       multiline
                       speechFieldId={`wizard-incident-${draft.localId}`}
+                      onFocus={() => scrollToField('incident')}
                     />
                   </View>
                 ) : null}
 
                 {/* Optional note for any step */}
-                <View style={s.noteWrap}>
+                <View
+                  style={s.noteWrap}
+                  onLayout={(e) => { fieldYRef.current.note = e.nativeEvent.layout.y }}
+                >
                   <Text style={s.formLabel}>{t('NOTES (OPTIONAL)')}</Text>
                   <VoiceTextInput
                     value={currentAnswer?.notes || ''}
@@ -1756,6 +1840,7 @@ function VisitWizardScreen({
                     placeholder={t('Optional observation notes…')}
                     multiline
                     speechFieldId={`wizard-q-${currentQuestion.id}-note`}
+                    onFocus={() => scrollToField('note')}
                   />
                 </View>
 
@@ -1903,9 +1988,9 @@ function VisitWizardScreen({
               </Text>
             </>
           )}
-          <View style={{ height: 28 }} />
+          <View style={{ height: kbHeight > 0 ? kbHeight + 48 : 28 }} />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
       <ImagePreviewModal preview={preview} onClose={() => setPreview(null)} />
     </SafeAreaView>
   )
@@ -1926,7 +2011,7 @@ function ImagePreviewModal({
 }) {
   return (
     <Modal visible={!!preview} transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={s.previewBackdrop}>
+      <SafeAreaView style={s.previewBackdrop} edges={['top', 'bottom', 'left', 'right']}>
         <View style={s.previewTopBar}>
           <View style={{ flex: 1 }}>
             <Text style={s.previewTitle} numberOfLines={2}>{preview?.title || 'Audit photo'}</Text>
@@ -1991,7 +2076,7 @@ function CompletedVisitScreen({
         : 'amber'
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
       <View style={s.visitTop}>
         <Pressable style={s.saveExitButton} onPress={onBack}>
@@ -2168,6 +2253,9 @@ function CameraScreen({
   onCapture: (uri: string, meta?: { watermarked?: boolean; stampedAt?: string }) => void
   busy: string
 }) {
+  const insets = useSafeAreaInsets()
+  const topSafe = Math.max(insets.top, StatusBar.currentHeight || 0)
+  const bottomSafe = insets.bottom
   const [permission, requestPermission] = useCameraPermissions()
   const [facing, setFacing] = useState<'back' | 'front'>(
     question.question_text.toLowerCase().includes('selfie') ? 'front' : 'back',
@@ -2247,7 +2335,7 @@ function CameraScreen({
 
   if (!permission?.granted) {
     return (
-      <SafeAreaView style={s.permissionPage}>
+      <SafeAreaView style={s.permissionPage} edges={['top', 'bottom', 'left', 'right']}>
         <Pressable onPress={onCancel} style={s.saveExitButton}>
           <Text style={s.saveExitText}>‹  Back to step</Text>
         </Pressable>
@@ -2269,9 +2357,9 @@ function CameraScreen({
   const frameH = Math.round(frameW * aspect)
 
   return (
-    <SafeAreaView style={s.cameraPage}>
+    <SafeAreaView style={s.cameraPage} edges={['left', 'right']}>
       <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} enableTorch={flash} mode="picture" />
-      <View style={s.cameraTop}>
+      <View style={[s.cameraTop, { top: topSafe + 10 }]}>
         <Pressable onPress={onCancel} style={s.cameraBack} disabled={!!pendingStamp}><Text style={s.cameraBackText}>×</Text></Pressable>
         <View style={s.cameraTitleWrap}>
           <Text style={s.cameraTitle}>{question.question_text}</Text>
@@ -2282,16 +2370,14 @@ function CameraScreen({
         </Pressable>
       </View>
 
-      <View style={s.wmLiveTopLeft}>
-        <View style={s.wmLiveBadge}>
-          <Text style={s.wmCornerSite}>{siteId}</Text>
-          <Text style={s.wmCornerDate}>{liveClock}</Text>
-        </View>
+      <View style={[s.wmLiveTopLeft, { top: topSafe + 68 }]}>
+        <Text style={s.wmGreenText} numberOfLines={1}>DATETIME :{liveClock}</Text>
+        <Text style={s.wmGreenText} numberOfLines={1}>ATM ID: {siteId}</Text>
       </View>
 
-      <View style={s.cameraBottom}>
+      <View style={[s.cameraBottom, { bottom: bottomSafe + 16 }]}>
         <View style={s.cameraReminder}>
-          <Text style={s.cameraReminderText}>ATM ID and 24-hr timestamp watermark are stamped automatically on the top-left corner.</Text>
+          <Text style={s.cameraReminderText}>DATETIME and ATM ID watermark stamp at top-left automatically.</Text>
         </View>
         <View style={s.cameraControls}>
           <Pressable onPress={() => setFacing(facing === 'back' ? 'front' : 'back')} style={s.cameraTool} disabled={!!pendingStamp}>
@@ -2320,9 +2406,9 @@ function CameraScreen({
               resizeMode="cover"
               onLoadEnd={() => { void finalizeWatermark() }}
             />
-            <View style={s.wmCornerBadge}>
-              <Text style={s.wmCornerSite}>{siteId}</Text>
-              <Text style={s.wmCornerDate}>{pendingStamp.timestamp}</Text>
+            <View style={s.wmCornerOverlay}>
+              <Text style={s.wmGreenText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>DATETIME :{pendingStamp.timestamp}</Text>
+              <Text style={s.wmGreenText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>ATM ID: {siteId}</Text>
             </View>
           </ViewShot>
           <View style={s.wmBusyPill}>
@@ -3118,9 +3204,9 @@ const s = StyleSheet.create({
 
   button: {
     minHeight: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 16, marginVertical: 5,
+    paddingHorizontal: 12, marginVertical: 5,
   },
-  buttonCompact: { minHeight: 40, paddingHorizontal: 14, marginVertical: 0 },
+  buttonCompact: { minHeight: 40, paddingHorizontal: 11, marginVertical: 0 },
   buttonPrimary: { backgroundColor: C.blue },
   buttonSecondary: { backgroundColor: C.white, borderColor: '#cfd8e3', borderWidth: 1 },
   buttonText: { backgroundColor: 'transparent' },
@@ -3346,24 +3432,15 @@ const s = StyleSheet.create({
   cameraSpacer: { width: 42 },
   cameraProofTag: { fontSize: 12, fontWeight: '800', letterSpacing: 1, color: C.white, marginTop: 12 },
   wmLiveTopLeft: {
-    position: 'absolute', top: Platform.OS === 'ios' ? 114 : 90, left: 16, alignItems: 'flex-start',
+    position: 'absolute', left: 16, right: 16, alignItems: 'flex-start',
   },
-  wmLiveBadge: {
-    backgroundColor: 'rgba(8, 18, 34, 0.84)', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9,
-    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.34)',
+  wmCornerOverlay: {
+    position: 'absolute', left: 10, top: 10, right: 10,
   },
-  wmCornerBadge: {
-    position: 'absolute', left: 14, top: 14,
-    backgroundColor: 'rgba(8, 18, 34, 0.84)', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9,
-    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.34)',
-  },
-  wmCornerSite: {
-    fontSize: 20, fontWeight: '900', color: C.white, letterSpacing: 0.5,
-    textShadowColor: 'rgba(0, 0, 0, 0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
-  },
-  wmCornerDate: {
-    fontSize: 16, fontWeight: '800', color: '#eaf2ff', marginTop: 2, fontVariant: ['tabular-nums'],
-    textShadowColor: 'rgba(0, 0, 0, 0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  wmGreenText: {
+    fontSize: 18, fontWeight: '800', color: '#00FF00', lineHeight: 23,
+    fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0, 0, 0, 0.9)', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2,
   },
   wmStageBackdrop: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(6, 13, 24, 0.94)',

@@ -6,6 +6,8 @@
 /mobile/.expo/
 /mobile/.env
 /mobile/dist/
+/mobile/android/
+*.apk
 /references_contact_sheet.jpg
 /image_reference/
 *.pptx
