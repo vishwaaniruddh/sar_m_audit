@@ -99,6 +99,32 @@ function useKeyboardHeight() {
   return height
 }
 
+/** Computes extra bottom padding needed above the soft keyboard without double-padding adjustResize. */
+function useKeyboardOverlap(bottomInset = 0) {
+  const kbHeight = useKeyboardHeight()
+  const baseHeightRef = useRef(0)
+  const [alreadyShrunk, setAlreadyShrunk] = useState(0)
+
+  useEffect(() => {
+    if (kbHeight === 0 && alreadyShrunk !== 0) {
+      setAlreadyShrunk(0)
+    }
+  }, [kbHeight, alreadyShrunk])
+
+  const onContainerLayout = useCallback((h: number) => {
+    if (kbHeight <= 0) {
+      baseHeightRef.current = h
+      return
+    }
+    if (baseHeightRef.current > 0) {
+      setAlreadyShrunk(Math.max(0, baseHeightRef.current - h))
+    }
+  }, [kbHeight])
+
+  const extraPadding = kbHeight > 0 ? Math.max(0, kbHeight - bottomInset - alreadyShrunk) : 0
+  return { kbHeight, extraPadding, onContainerLayout }
+}
+
 function isDraftPendingSync(draft: VisitDraft) {
   if (draft.status === 'queued') return true
   if (draft.status === 'in_progress') {
@@ -985,7 +1011,10 @@ function MainApp() {
         }}
         onAnswer={answerQuestion}
         onQuestionNotes={updateQuestionNotes}
-        onPhoto={setCameraQuestion}
+        onPhoto={(q) => {
+          Keyboard.dismiss()
+          setCameraQuestion(q)
+        }}
         onNotes={(notes) => updateDraft({ ...currentDraft, incidentNotes: notes })}
         onSubmit={submitVisit}
       />
@@ -1155,17 +1184,35 @@ function MainApp() {
 
 function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string, password: string) => void }) {
   const { t } = useI18n()
-  const kbHeight = useKeyboardHeight()
+  const insets = useSafeAreaInsets()
+  const { kbHeight, extraPadding, onContainerLayout } = useKeyboardOverlap(insets.bottom)
   const loginScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null)
+
+  useEffect(() => {
+    if (kbHeight <= 0) {
+      setFocusedField(null)
+      return
+    }
+    if (!focusedField) return
+    const tmr = setTimeout(() => {
+      loginScrollRef.current?.scrollToEnd({ animated: true })
+    }, 110)
+    return () => clearTimeout(tmr)
+  }, [kbHeight, extraPadding, focusedField])
+
   return (
     <SafeAreaView style={s.loginSafe} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
-      <View style={s.loginWrap}>
+      <View
+        style={[s.loginWrap, extraPadding > 0 && { paddingBottom: extraPadding }]}
+        onLayout={(e) => onContainerLayout(e.nativeEvent.layout.height)}
+      >
         <ScrollView
           ref={loginScrollRef}
-          contentContainerStyle={[s.loginScroll, kbHeight > 0 && { paddingBottom: kbHeight + 28 }]}
+          contentContainerStyle={s.loginScroll}
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>
@@ -1191,7 +1238,10 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
               value={email}
               onChangeText={setEmail}
               speechFieldId="login-email"
-              onFocus={() => setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 140)}
+              onFocus={() => {
+                setFocusedField('email')
+                if (kbHeight > 0) setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 80)
+              }}
             />
 
             <Text style={s.formLabel}>{t('Password').toUpperCase()}</Text>
@@ -1202,7 +1252,10 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
               secureTextEntry
               value={password}
               onChangeText={setPassword}
-              onFocus={() => setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 140)}
+              onFocus={() => {
+                setFocusedField('password')
+                if (kbHeight > 0) setTimeout(() => loginScrollRef.current?.scrollToEnd({ animated: true }), 80)
+              }}
             />
 
             <Pressable
@@ -1219,6 +1272,7 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
             </View>
           </View>
           <Text style={s.loginFooter}>GLOBAL SERVICES  ·  POWERED BY SAR</Text>
+          {kbHeight > 0 ? <View style={{ height: 72 }} /> : null}
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -1534,23 +1588,42 @@ function VisitWizardScreen({
   onSubmit: () => void
 }) {
   const { t } = useI18n()
-  const kbHeight = useKeyboardHeight()
+  const insets = useSafeAreaInsets()
+  const { kbHeight, extraPadding, onContainerLayout } = useKeyboardOverlap(insets.bottom)
   const totalSteps = questions.length + 1
   const [stepIndex, setStepIndex] = useState(() => Math.min(draft.currentStep ?? 0, questions.length))
   const [stepNotice, setStepNotice] = useState('')
   const [savedFeedback, setSavedFeedback] = useState('')
+  const [focusedField, setFocusedField] = useState<'value' | 'incident' | 'note' | null>(null)
   const [preview, setPreview] = useState<{ source: ImageSourcePropType; title: string; subtitle?: string } | null>(null)
   const stepScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const bodyScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const wizardCardYRef = useRef(0)
   const fieldYRef = useRef<{ value: number; incident: number; note: number }>({ value: 0, incident: 0, note: 0 })
 
-  function scrollToField(key: 'value' | 'incident' | 'note') {
-    setTimeout(() => {
-      const targetY = Math.max(0, wizardCardYRef.current + fieldYRef.current[key] - 28)
-      bodyScrollRef.current?.scrollTo({ y: targetY, animated: true })
-    }, 150)
+  const scrollToField = useCallback((key: 'value' | 'incident' | 'note') => {
+    const targetY = Math.max(0, wizardCardYRef.current + fieldYRef.current[key] - 16)
+    bodyScrollRef.current?.scrollTo({ y: targetY, animated: true })
+  }, [])
+
+  function focusField(key: 'value' | 'incident' | 'note') {
+    setFocusedField(key)
+    if (kbHeight > 0) {
+      setTimeout(() => scrollToField(key), 80)
+    }
   }
+
+  useEffect(() => {
+    if (kbHeight <= 0) {
+      setFocusedField(null)
+      return
+    }
+    if (!focusedField) return
+    const tmr = setTimeout(() => {
+      scrollToField(focusedField)
+    }, 120)
+    return () => clearTimeout(tmr)
+  }, [kbHeight, extraPadding, focusedField, scrollToField])
 
   useEffect(() => {
     if (stepIndex > questions.length) setStepIndex(questions.length)
@@ -1568,6 +1641,8 @@ function VisitWizardScreen({
   const incidentReported = incidentQuestion ? draft.answers[incidentQuestion.id]?.result === 'fail' : false
 
   function goToStep(nextIndex: number) {
+    Keyboard.dismiss()
+    setFocusedField(null)
     const bounded = Math.max(0, Math.min(nextIndex, questions.length))
     setStepNotice('')
     setSavedFeedback('')
@@ -1577,11 +1652,15 @@ function VisitWizardScreen({
   }
 
   async function handleSaveCurrentOnly() {
+    Keyboard.dismiss()
+    setFocusedField(null)
     await onSaveProgress(stepIndex)
     setSavedFeedback(`Progress saved at ${shortTime(new Date().toISOString())}`)
   }
 
   async function handleSaveAndNext() {
+    Keyboard.dismiss()
+    setFocusedField(null)
     if (!currentQuestion) return
     if (!currentAnswer?.result) {
       setStepNotice('Select an answer for this step before continuing, or tap Save & Exit to finish later.')
@@ -1677,7 +1756,10 @@ function VisitWizardScreen({
         </View>
       </View>
 
-      <View style={{ flex: 1 }}>
+      <View
+        style={{ flex: 1, paddingBottom: extraPadding }}
+        onLayout={(e) => onContainerLayout(e.nativeEvent.layout.height)}
+      >
         <ScrollView
           ref={bodyScrollRef}
           contentContainerStyle={s.visitPage}
@@ -1722,7 +1804,7 @@ function VisitWizardScreen({
                       placeholder={t('Tap mic to dictate')}
                       onChangeText={(val) => onAnswer(currentQuestion, val.trim() ? 'pass' : undefined, val)}
                       speechFieldId={`wizard-q-${currentQuestion.id}-value`}
-                      onFocus={() => scrollToField('value')}
+                      onFocus={() => focusField('value')}
                     />
                     <View style={{ marginTop: 10, flexDirection: 'row', gap: 10 }}>
                       <AnswerChoice
@@ -1822,7 +1904,7 @@ function VisitWizardScreen({
                       placeholder={t('Describe the incident clearly…')}
                       multiline
                       speechFieldId={`wizard-incident-${draft.localId}`}
-                      onFocus={() => scrollToField('incident')}
+                      onFocus={() => focusField('incident')}
                     />
                   </View>
                 ) : null}
@@ -1840,7 +1922,7 @@ function VisitWizardScreen({
                     placeholder={t('Optional observation notes…')}
                     multiline
                     speechFieldId={`wizard-q-${currentQuestion.id}-note`}
-                    onFocus={() => scrollToField('note')}
+                    onFocus={() => focusField('note')}
                   />
                 </View>
 
@@ -1988,7 +2070,7 @@ function VisitWizardScreen({
               </Text>
             </>
           )}
-          <View style={{ height: kbHeight > 0 ? kbHeight + 48 : 28 }} />
+          <View style={{ height: kbHeight > 0 ? 180 : 28 }} />
         </ScrollView>
       </View>
       <ImagePreviewModal preview={preview} onClose={() => setPreview(null)} />
