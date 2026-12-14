@@ -11,20 +11,33 @@
       "bundleIdentifier": "com.sar.global.sarmauditfield",
       "infoPlist": {
         "NSCameraUsageDescription": "Capture site audit evidence and visit verification photos.",
-        "NSLocationWhenInUseUsageDescription": "Record your location when you check in and out of an assigned site."
+        "NSLocationWhenInUseUsageDescription": "Record your location when you check in and out of an assigned site.",
+        "NSSpeechRecognitionUsageDescription": "Allow SarMAudit Field to transcribe your voice into text fields.",
+        "NSMicrophoneUsageDescription": "Allow SarMAudit Field to use your microphone for voice-to-text input."
       }
     },
     "android": {
       "package": "com.sar.global.sarmauditfield",
       "usesCleartextTraffic": true,
-      "permissions": ["CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"]
+      "permissions": ["CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS", "RECORD_AUDIO"]
     },
     "plugins": [
       ["expo-camera", { "cameraPermission": "Allow SarMAudit to take site audit proof photos." }],
       ["expo-location", { "locationWhenInUsePermission": "Record GPS location at site check-in and check-out." }],
       ["expo-notifications", { "color": "#3979cf" }],
       ["expo-secure-store", { "configureAndroidBackup": true }],
-      ["expo-sqlite", { "enableFTS": false }]
+      ["expo-sqlite", { "enableFTS": false }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow SarMAudit Field to access the microphone for voice typing.",
+          "speechRecognitionPermission": "Allow SarMAudit Field to convert speech to text inside input fields.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
+        }
+      ]
     ],
     "experiments": { "typedRoutes": false }
   }

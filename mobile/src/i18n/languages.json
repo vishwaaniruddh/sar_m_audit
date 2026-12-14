@@ -1,0 +1,98 @@
+[
+  {
+    "code": "en",
+    "name": "English",
+    "nativeName": "English",
+    "shortCode": "EN",
+    "dir": "ltr",
+    "bcp47": "en-IN"
+  },
+  {
+    "code": "hi",
+    "name": "Hindi",
+    "nativeName": "हिन्दी",
+    "shortCode": "हि",
+    "dir": "ltr",
+    "bcp47": "hi-IN"
+  },
+  {
+    "code": "mr",
+    "name": "Marathi",
+    "nativeName": "मराठी",
+    "shortCode": "म",
+    "dir": "ltr",
+    "bcp47": "mr-IN"
+  },
+  {
+    "code": "gu",
+    "name": "Gujarati",
+    "nativeName": "ગુજરાતી",
+    "shortCode": "ગુ",
+    "dir": "ltr",
+    "bcp47": "gu-IN"
+  },
+  {
+    "code": "ar",
+    "name": "Arabic",
+    "nativeName": "العربية",
+    "shortCode": "ع",
+    "dir": "rtl",
+    "bcp47": "ar-SA"
+  },
+  {
+    "code": "pa",
+    "name": "Punjabi",
+    "nativeName": "ਪੰਜਾਬੀ",
+    "shortCode": "ਪੰ",
+    "dir": "ltr",
+    "bcp47": "pa-IN"
+  },
+  {
+    "code": "ta",
+    "name": "Tamil",
+    "nativeName": "தமிழ்",
+    "shortCode": "த",
+    "dir": "ltr",
+    "bcp47": "ta-IN"
+  },
+  {
+    "code": "te",
+    "name": "Telugu",
+    "nativeName": "తెలుగు",
+    "shortCode": "తె",
+    "dir": "ltr",
+    "bcp47": "te-IN"
+  },
+  {
+    "code": "kn",
+    "name": "Kannada",
+    "nativeName": "ಕನ್ನಡ",
+    "shortCode": "ಕ",
+    "dir": "ltr",
+    "bcp47": "kn-IN"
+  },
+  {
+    "code": "ml",
+    "name": "Malayalam",
+    "nativeName": "മലയാളം",
+    "shortCode": "മ",
+    "dir": "ltr",
+    "bcp47": "ml-IN"
+  },
+  {
+    "code": "mwr",
+    "name": "Marwari",
+    "nativeName": "मारवाड़ी",
+    "shortCode": "मा",
+    "dir": "ltr",
+    "bcp47": "hi-IN"
+  },
+  {
+    "code": "bn",
+    "name": "Bengali",
+    "nativeName": "বাংলা",
+    "shortCode": "বা",
+    "dir": "ltr",
+    "bcp47": "bn-IN"
+  }
+]

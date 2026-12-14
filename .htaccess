@@ -1,9 +1,29 @@
 Options -Indexes
+
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+</IfModule>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
+
+  # Protect secrets and private evidence files
   RewriteRule ^api/config\.php$ - [F,L]
+  RewriteRule ^api/storage/ - [F,L]
+
+  # Route backend API and sync tool directly
+  RewriteRule ^api(/|$) - [L]
+  RewriteRule ^sync_db\.php$ - [L]
+
+  # Serve built Vite production app from dist/
+  RewriteRule ^$ dist/index.html [L]
+  RewriteRule ^assets/(.*)$ dist/assets/$1 [L]
+  RewriteRule ^favicon\.ico$ dist/favicon.ico [L]
+
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
-  RewriteRule ^ index.html [L]
+
+  RewriteRule ^ dist/index.html [L]
 </IfModule>

@@ -9,6 +9,10 @@ import ViewShot from 'react-native-view-shot'
 import * as Location from 'expo-location'
 import * as Notifications from 'expo-notifications'
 import * as SecureStore from 'expo-secure-store'
+import { LanguageSwitcher } from './src/components/LanguageSwitcher'
+import { VoiceTextInput } from './src/components/VoiceTextInput'
+import { SpeechProvider } from './src/context/SpeechContext'
+import { I18nProvider, useI18n } from './src/i18n/I18nContext'
 import {
   API_BASE, loadAssignedData, loadCalendar, loadVisitDetail, login, logout,
   request, syncDraft, syncDraftProgress, TOKEN_KEY, USER_KEY,
@@ -113,6 +117,7 @@ function Button({
   compact?: boolean
   flex?: boolean
 }) {
+  const { t } = useI18n()
   return (
     <Pressable
       accessibilityRole="button"
@@ -138,13 +143,14 @@ function Button({
           mode === 'text' && s.buttonLabelText,
         ]}
       >
-        {icon ? `${icon}  ` : ''}{title}
+        {icon ? `${icon}  ` : ''}{t(title)}
       </Text>
     </Pressable>
   )
 }
 
 function Pill({ label, tone = 'blue' }: { label: string; tone?: 'blue' | 'green' | 'amber' | 'red' | 'gray' }) {
+  const { t } = useI18n()
   return (
     <View
       style={[
@@ -165,18 +171,19 @@ function Pill({ label, tone = 'blue' }: { label: string; tone?: 'blue' | 'green'
           tone === 'gray' && { color: '#4d5c6f' },
         ]}
       >
-        {label}
+        {t(label)}
       </Text>
     </View>
   )
 }
 
 function ScreenHeader({ title, subtitle, right }: { title: string; subtitle: string; right?: ReactNode }) {
+  const { t } = useI18n()
   return (
     <View style={s.screenHeader}>
       <View style={{ flex: 1 }}>
-        <Text style={s.screenTitle}>{title}</Text>
-        <Text style={s.screenSubtitle}>{subtitle}</Text>
+        <Text style={s.screenTitle}>{t(title)}</Text>
+        <Text style={s.screenSubtitle}>{t(subtitle)}</Text>
       </View>
       {right}
     </View>
@@ -184,6 +191,17 @@ function ScreenHeader({ title, subtitle, right }: { title: string; subtitle: str
 }
 
 export default function App() {
+  return (
+    <I18nProvider>
+      <SpeechProvider>
+        <MainApp />
+      </SpeechProvider>
+    </I18nProvider>
+  )
+}
+
+function MainApp() {
+  const { t } = useI18n()
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState<FieldUser | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -950,12 +968,13 @@ export default function App() {
           <View style={s.brandMark}><Text style={s.brandLetter}>S</Text></View>
           <View>
             <Text style={s.brandName}>SARMAUDIT</Text>
-            <Text style={s.brandSub}>FIELD OPERATIONS</Text>
+            <Text style={s.brandSub}>{t('FIELD OPERATIONS')}</Text>
           </View>
         </View>
         <View style={s.topbarRight}>
+          <LanguageSwitcher variant="header" />
           <Pressable
-            accessibilityLabel="Notifications"
+            accessibilityLabel={t('Notifications')}
             style={s.bellButton}
             onPress={() => setTab('Alerts')}
           >
@@ -1074,7 +1093,7 @@ export default function App() {
           return (
             <Pressable key={name} onPress={() => setTab(name)} style={s.navButton}>
               <Text style={[s.navIcon, tab === name && s.navActive]}>{icon}</Text>
-              <Text style={[s.navLabel, tab === name && s.navLabelActive]}>{name}</Text>
+              <Text style={[s.navLabel, tab === name && s.navLabelActive]}>{t(name)}</Text>
               {badge > 0 ? (
                 <View style={[s.navBadge, name === 'Alerts' && { backgroundColor: C.red }]}>
                   <Text style={s.navBadgeText}>{badge > 9 ? '9+' : badge}</Text>
@@ -1089,6 +1108,7 @@ export default function App() {
 }
 
 function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string, password: string) => void }) {
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   return (
@@ -1096,32 +1116,35 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
       <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.loginWrap}>
         <ScrollView contentContainerStyle={s.loginScroll} keyboardShouldPersistTaps="handled">
+          <View style={{ alignItems: 'flex-end', marginBottom: 8 }}>
+            <LanguageSwitcher variant="header" />
+          </View>
           <View style={s.loginBrand}>
             <View style={s.loginMark}><Text style={s.loginMarkText}>S</Text></View>
             <Text style={s.loginBrandName}>SARMAUDIT</Text>
             <Text style={s.loginTag}>SITE VISIT · FIELD PROOF · COMPLIANCE</Text>
           </View>
           <View style={s.loginCard}>
-            <Text style={s.loginEyebrow}>FIELD TEAM ACCESS</Text>
-            <Text style={s.loginTitle}>Sign in to start{'\n'}your site audits.</Text>
+            <Text style={s.loginEyebrow}>{t('FIELD OPERATIONS')}</Text>
+            <Text style={s.loginTitle}>{t('Sign in to audit assigned sites.')}</Text>
             <Text style={s.loginCopy}>Use your assigned technician or housekeeper credentials to view your live sites.</Text>
 
-            <Text style={s.formLabel}>WORK EMAIL</Text>
-            <TextInput
-              style={s.input}
+            <Text style={s.formLabel}>{t('Work email').toUpperCase()}</Text>
+            <VoiceTextInput
+              containerStyle={{ marginBottom: 14 }}
               placeholder="you@company.com"
-              placeholderTextColor="#7f8fa3"
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
               value={email}
               onChangeText={setEmail}
+              speechFieldId="login-email"
             />
 
-            <Text style={s.formLabel}>PASSWORD</Text>
+            <Text style={s.formLabel}>{t('Password').toUpperCase()}</Text>
             <TextInput
               style={s.input}
-              placeholder="Enter your password"
+              placeholder={t('Password')}
               placeholderTextColor="#7f8fa3"
               secureTextEntry
               value={password}
@@ -1133,12 +1156,12 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
               disabled={!!busy || !email.trim() || !password}
               onPress={() => onLogin(email, password)}
             >
-              <Text style={s.loginButtonText}>{busy || 'Sign in to field app  →'}</Text>
+              <Text style={s.loginButtonText}>{busy || `${t('Sign in to field app')}  →`}</Text>
             </Pressable>
 
             <View style={s.secureLine}>
               <Text style={s.secureIcon}>◇</Text>
-              <Text style={s.secureText}>Live data syncs directly with your SarMAudit server.</Text>
+              <Text style={s.secureText}>{t('Live data syncs directly with your SarMAudit server.')}</Text>
             </View>
           </View>
           <Text style={s.loginFooter}>GLOBAL SERVICES  ·  POWERED BY SAR</Text>
@@ -1168,6 +1191,7 @@ function AssignedSitesScreen({
   onOpenServerVisit: (visitId: number) => void
   onSync: () => void
 }) {
+  const { t } = useI18n()
   const [filter, setFilter] = useState<SiteFilter>('all')
   const assignedSiteIds = useMemo(() => new Set(sites.map((site) => site.id)), [sites])
   const pendingDrafts = drafts.filter(
@@ -1210,40 +1234,40 @@ function AssignedSitesScreen({
           {new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase()}  ·  FIELD SHIFT
         </Text>
         <Text style={s.greetingTitle}>
-          Hello, {user.full_name.split(' ')[0] || 'Auditor'}
+          {t('Hello')}, {user.full_name.split(' ')[0] || 'Auditor'}
         </Text>
-        <Text style={s.greetingCopy}>Review your assigned sites and complete step-by-step audits.</Text>
+        <Text style={s.greetingCopy}>{t('Review your assigned sites and complete step-by-step audits.')}</Text>
       </View>
 
       <View style={s.summaryCard}>
         <View style={s.summaryHead}>
           <View>
-            <Text style={s.cardEyebrow}>YOUR SHIFT</Text>
-            <Text style={s.summaryTitle}>Assigned site visits</Text>
+            <Text style={s.cardEyebrow}>{t('YOUR SHIFT')}</Text>
+            <Text style={s.summaryTitle}>{t('Assigned site visits')}</Text>
           </View>
           <View style={s.shiftIcon}><Text style={s.shiftIconText}>⌖</Text></View>
         </View>
         <View style={s.summaryStats}>
           <View>
             <Text style={s.summaryValue}>{sites.length.toString().padStart(2, '0')}</Text>
-            <Text style={s.summaryLabel}>ASSIGNED SITES</Text>
+            <Text style={s.summaryLabel}>{t('ASSIGNED SITES')}</Text>
           </View>
           <View style={s.statDivider} />
           <View>
             <Text style={s.summaryValue}>{doneToday.toString().padStart(2, '0')}</Text>
-            <Text style={s.summaryLabel}>VISITS DONE</Text>
+            <Text style={s.summaryLabel}>{t('VISITS DONE')}</Text>
           </View>
           <View style={s.statDivider} />
           <View>
             <Text style={[s.summaryValue, queued > 0 && { color: '#f4c063' }]}>{queued.toString().padStart(2, '0')}</Text>
-            <Text style={s.summaryLabel}>TO SYNC</Text>
+            <Text style={s.summaryLabel}>{t('TO SYNC')}</Text>
           </View>
         </View>
         <View style={s.summaryProgress}>
           <View style={s.progressTrack}>
             <View style={[s.progressFill, { width: `${Math.min(100, sites.length ? (doneToday / sites.length) * 100 : 0)}%` }]} />
           </View>
-          <Text style={s.progressCaption}>{sites.length ? `${Math.min(100, Math.round((doneToday / sites.length) * 100))}%` : '0%'} complete</Text>
+          <Text style={s.progressCaption}>{sites.length ? `${Math.min(100, Math.round((doneToday / sites.length) * 100))}%` : '0%'} {t('complete')}</Text>
         </View>
       </View>
 
@@ -1254,14 +1278,14 @@ function AssignedSitesScreen({
             <Text style={s.syncTitle}>{queued} visit{queued === 1 ? '' : 's'} waiting to sync</Text>
             <Text style={s.syncCopy}>Saved securely on this device</Text>
           </View>
-          <Text style={s.syncAction}>Sync now →</Text>
+          <Text style={s.syncAction}>{t('Sync now')} →</Text>
         </Pressable>
       ) : null}
 
       {pendingDrafts.length > 0 ? (
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Continue your audit</Text>
+            <Text style={s.sectionTitle}>{t('Continue your audit')}</Text>
             <Pill label={`${pendingDrafts.length} IN PROGRESS`} tone="amber" />
           </View>
           {pendingDrafts.map((draft) => {
@@ -1286,13 +1310,13 @@ function AssignedSitesScreen({
       <View style={s.section}>
         <View style={s.sectionHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={s.sectionTitle}>Your assigned sites</Text>
+            <Text style={s.sectionTitle}>{t('Your assigned sites')}</Text>
             <Text style={s.sectionSub}>{sites.length} active location{sites.length === 1 ? '' : 's'}</Text>
           </View>
           <View style={s.sectionHeaderActions}>
             <Text style={s.routeLabel}>{routeBadge}</Text>
             <Pressable style={s.refreshChip} onPress={onRefresh} disabled={refreshing}>
-              <Text style={s.refreshChipText}>{refreshing ? 'Refreshing…' : '↻ Refresh'}</Text>
+              <Text style={s.refreshChipText}>{refreshing ? t('Refreshing…') : `↻ ${t('Refresh')}`}</Text>
             </Pressable>
           </View>
         </View>
@@ -1300,10 +1324,10 @@ function AssignedSitesScreen({
         {sites.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
             {([
-              ['all', 'All'],
-              ['pending', 'Pending'],
-              ['in_progress', 'In Progress'],
-              ['done', 'Completed'],
+              ['all', t('All')],
+              ['pending', t('Pending')],
+              ['in_progress', t('In Progress')],
+              ['done', t('Completed')],
             ] as [SiteFilter, string][]).map(([key, label]) => (
               <Pressable
                 key={key}
@@ -1455,6 +1479,7 @@ function VisitWizardScreen({
   onNotes: (value: string) => void
   onSubmit: () => void
 }) {
+  const { t } = useI18n()
   const totalSteps = questions.length + 1
   const [stepIndex, setStepIndex] = useState(() => Math.min(draft.currentStep ?? 0, questions.length))
   const [stepNotice, setStepNotice] = useState('')
@@ -1614,13 +1639,13 @@ function VisitWizardScreen({
                     <Text style={s.formLabel}>
                       {currentQuestion.response_type === 'number' ? 'ENTER VALUE' : 'ENTER RESPONSE'}
                     </Text>
-                    <TextInput
-                      style={s.wizardTextInput}
+                    <VoiceTextInput
+                      containerStyle={s.wizardTextInput}
                       value={currentAnswer?.value || ''}
                       keyboardType={currentQuestion.response_type === 'number' ? 'numeric' : 'default'}
-                      placeholder={currentQuestion.response_type === 'number' ? 'Enter reading or number…' : 'Enter your observation…'}
-                      placeholderTextColor="#7f8fa3"
+                      placeholder={currentQuestion.response_type === 'number' ? t('Tap mic to dictate') : t('Tap mic to dictate')}
                       onChangeText={(val) => onAnswer(currentQuestion, val.trim() ? 'pass' : undefined, val)}
+                      speechFieldId={`wizard-q-${currentQuestion.id}-value`}
                     />
                     <View style={{ marginTop: 10, flexDirection: 'row', gap: 10 }}>
                       <AnswerChoice
@@ -1707,30 +1732,30 @@ function VisitWizardScreen({
                 {isIncidentQuestion && currentAnswer?.result === 'fail' ? (
                   <View style={s.incidentInputWrap}>
                     <Text style={[s.formLabel, { color: C.red }]}>INCIDENT DETAILS * (REQUIRED)</Text>
-                    <TextInput
+                    <VoiceTextInput
                       value={draft.incidentNotes}
                       onChangeText={(txt) => {
                         setStepNotice('')
                         onNotes(txt)
                       }}
-                      style={s.incidentInput}
-                      placeholder="Describe what happened and any immediate action taken…"
-                      placeholderTextColor="#7f8fa3"
+                      containerStyle={s.incidentInput}
+                      placeholder={t('Describe the incident clearly…')}
                       multiline
+                      speechFieldId={`wizard-incident-${draft.localId}`}
                     />
                   </View>
                 ) : null}
 
                 {/* Optional note for any step */}
                 <View style={s.noteWrap}>
-                  <Text style={s.formLabel}>STEP NOTE (OPTIONAL)</Text>
-                  <TextInput
+                  <Text style={s.formLabel}>{t('NOTES (OPTIONAL)')}</Text>
+                  <VoiceTextInput
                     value={currentAnswer?.notes || ''}
                     onChangeText={(txt) => onQuestionNotes(currentQuestion, txt)}
-                    style={s.noteInput}
-                    placeholder="Add remarks or observations if needed…"
-                    placeholderTextColor="#7f8fa3"
+                    containerStyle={s.noteInput}
+                    placeholder={t('Optional observation notes…')}
                     multiline
+                    speechFieldId={`wizard-q-${currentQuestion.id}-note`}
                   />
                 </View>
 
@@ -2256,15 +2281,17 @@ function CameraScreen({
           <Text style={s.cameraToolText}>{flash ? '⚡' : 'ϟ'}</Text>
         </Pressable>
       </View>
-      <View style={s.cameraBottom}>
-        <View style={s.wmLiveRow}>
-          <View style={s.wmLiveBadge}>
-            <Text style={s.wmCornerSite}>{siteId}</Text>
-            <Text style={s.wmCornerDate}>{liveClock}</Text>
-          </View>
+
+      <View style={s.wmLiveTopLeft}>
+        <View style={s.wmLiveBadge}>
+          <Text style={s.wmCornerSite}>{siteId}</Text>
+          <Text style={s.wmCornerDate}>{liveClock}</Text>
         </View>
+      </View>
+
+      <View style={s.cameraBottom}>
         <View style={s.cameraReminder}>
-          <Text style={s.cameraReminderText}>ATM ID and 24-hr timestamp watermark are stamped automatically on the left corner.</Text>
+          <Text style={s.cameraReminderText}>ATM ID and 24-hr timestamp watermark are stamped automatically on the top-left corner.</Text>
         </View>
         <View style={s.cameraControls}>
           <Pressable onPress={() => setFacing(facing === 'back' ? 'front' : 'back')} style={s.cameraTool} disabled={!!pendingStamp}>
@@ -2321,6 +2348,7 @@ function CalendarScreen({
   onOpenDraft: (id: string) => void
   onOpenServerVisit: (visitId: number) => void
 }) {
+  const { t } = useI18n()
   const todayKey = localDateKey()
   const [month, setMonth] = useState(() => todayKey.slice(0, 7))
   const [selectedSiteId, setSelectedSiteId] = useState<number | 'all'>('all')
@@ -2522,7 +2550,7 @@ function CalendarScreen({
       <View style={s.calCard}>
         <View style={s.calWeekRow}>
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-            <Text key={d} style={s.calWeekLabel}>{d}</Text>
+            <Text key={d} style={s.calWeekLabel}>{t(d)}</Text>
           ))}
         </View>
         <View style={s.calGrid}>
@@ -2599,10 +2627,10 @@ function CalendarScreen({
           })}
         </View>
         <View style={s.calLegend}>
-          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.green }]} /><Text style={s.calLegendText}>Done</Text></View>
-          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.amber }]} /><Text style={s.calLegendText}>Partial / Open</Text></View>
-          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.red }]} /><Text style={s.calLegendText}>Escalated</Text></View>
-          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#b7c2cf' }]} /><Text style={s.calLegendText}>Pending</Text></View>
+          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.green }]} /><Text style={s.calLegendText}>{t('Done')}</Text></View>
+          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.amber }]} /><Text style={s.calLegendText}>{t('Partial / Open')}</Text></View>
+          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: C.red }]} /><Text style={s.calLegendText}>{t('Escalated')}</Text></View>
+          <View style={s.calLegendItem}><View style={[s.calDot, { backgroundColor: '#b7c2cf' }]} /><Text style={s.calLegendText}>{t('Pending')}</Text></View>
         </View>
       </View>
 
@@ -2879,9 +2907,10 @@ function ProfileScreen({
   onSignOut: () => void
   onSync: () => void
 }) {
+  const { t } = useI18n()
   return (
     <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
-      <ScreenHeader title="My profile" subtitle="Your account, notifications, and device settings." />
+      <ScreenHeader title="Field profile" subtitle="Account settings and offline audit sync" />
       <View style={s.profileCard}>
         <View style={s.profileAvatar}>
           <Text style={s.profileAvatarText}>{getInitials(user.full_name)}</Text>
@@ -2891,18 +2920,20 @@ function ProfileScreen({
         <Pill label={user.role.toUpperCase()} tone="blue" />
       </View>
 
+      <LanguageSwitcher variant="card" />
+
       <View style={s.settingCard}>
         <SettingRow label="Field role" value={user.role} />
         <SettingRow label="Assigned region" value={user.region || 'All assigned regions'} />
         <SettingRow label="Connection" value={apiBase ? 'API configured' : 'Missing URL'} tone={apiBase ? 'green' : 'amber'} />
         <SettingRow label="GPS" value="Visit check-in & out" tone="green" />
-        <SettingRow label="Photo evidence" value="Camera capture only" tone="blue" />
+        <SettingRow label={t('Photo evidence')} value={t('Camera capture only')} tone="blue" />
       </View>
 
       <View style={s.settingCard}>
         <View style={s.settingRow}>
           <View style={{ flex: 1 }}>
-            <Text style={s.settingLabel}>Mobile notifications</Text>
+            <Text style={s.settingLabel}>{t('Push notifications')}</Text>
             <Text style={s.settingSub}>
               {notifPermission === 'granted' ? 'Enabled on this device' : 'Permission not granted'}
             </Text>
@@ -2915,7 +2946,7 @@ function ProfileScreen({
         </View>
         <View style={[s.settingRow, { borderBottomWidth: 0 }]}>
           <View style={{ flex: 1 }}>
-            <Text style={s.settingLabel}>Daily shift reminder (9:00 AM)</Text>
+            <Text style={s.settingLabel}>{t('Daily 9 AM reminder')}</Text>
             <Text style={s.settingSub}>Reminds you to check assigned sites</Text>
           </View>
           <Switch value={dailyReminder} onValueChange={onToggleDailyReminder} trackColor={{ true: C.blue }} />
@@ -2929,8 +2960,8 @@ function ProfileScreen({
         </Text>
       </View>
 
-      <Button title="Send test notification" mode="secondary" onPress={onTestNotification} icon="🔔" />
-      <Button title="Sync saved visits" mode="secondary" onPress={onSync} icon="↻" />
+      <Button title="Send test alert" mode="secondary" onPress={onTestNotification} icon="🔔" />
+      <Button title="Sync queued visits now" mode="secondary" onPress={onSync} icon="↻" />
       <Button title="Sign out" mode="text" onPress={onSignOut} />
       <Text style={s.profileVersion}>SARMAUDIT FIELD · 0.1.0</Text>
     </ScrollView>
@@ -2938,9 +2969,10 @@ function ProfileScreen({
 }
 
 function SettingRow({ label, value, tone }: { label: string; value: string; tone?: 'amber' | 'green' | 'blue' }) {
+  const { t } = useI18n()
   return (
     <View style={s.settingRow}>
-      <Text style={s.settingLabel}>{label}</Text>
+      <Text style={s.settingLabel}>{t(label)}</Text>
       {tone ? <Pill label={value.toUpperCase()} tone={tone} /> : <Text style={s.settingValue}>{value}</Text>}
     </View>
   )
@@ -3164,8 +3196,7 @@ const s = StyleSheet.create({
   wizardQuestionText: { fontSize: 19, fontWeight: '800', color: C.ink, marginTop: 6, lineHeight: 27 },
   wizardChoicesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   wizardTextInput: {
-    minHeight: 48, borderWidth: 1, borderColor: '#cfd8e3', borderRadius: 10,
-    paddingHorizontal: 14, fontSize: 16, color: C.ink, backgroundColor: '#fafbfd',
+    minHeight: 48, borderColor: '#cfd8e3', backgroundColor: '#fafbfd',
   },
 
   answerChoice: {
@@ -3235,12 +3266,10 @@ const s = StyleSheet.create({
   noteWrap: { marginTop: 18 },
   formLabel: { fontSize: 12, fontWeight: '800', color: '#58687b', letterSpacing: 0.7, marginBottom: 6 },
   incidentInput: {
-    minHeight: 92, borderWidth: 1.5, borderColor: '#e09a92', borderRadius: 10,
-    padding: 12, fontSize: 15, color: C.ink, textAlignVertical: 'top', backgroundColor: '#fffbfa',
+    minHeight: 92, borderWidth: 1.5, borderColor: '#e09a92', backgroundColor: '#fffbfa',
   },
   noteInput: {
-    minHeight: 72, borderWidth: 1, borderColor: '#d5dde7', borderRadius: 10,
-    padding: 12, fontSize: 15, color: C.ink, textAlignVertical: 'top', backgroundColor: '#fafbfd',
+    minHeight: 76, borderColor: '#d5dde7', backgroundColor: '#fafbfd',
   },
 
   inlineError: {
@@ -3316,23 +3345,25 @@ const s = StyleSheet.create({
   shutterInner: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.white },
   cameraSpacer: { width: 42 },
   cameraProofTag: { fontSize: 12, fontWeight: '800', letterSpacing: 1, color: C.white, marginTop: 12 },
-  wmLiveRow: { width: '100%', alignItems: 'flex-start', marginBottom: 10 },
+  wmLiveTopLeft: {
+    position: 'absolute', top: Platform.OS === 'ios' ? 114 : 90, left: 16, alignItems: 'flex-start',
+  },
   wmLiveBadge: {
-    backgroundColor: 'rgba(8, 18, 34, 0.78)', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.28)',
+    backgroundColor: 'rgba(8, 18, 34, 0.84)', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9,
+    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.34)',
   },
   wmCornerBadge: {
-    position: 'absolute', left: 10, bottom: 10,
-    backgroundColor: 'rgba(8, 18, 34, 0.78)', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.28)',
+    position: 'absolute', left: 14, top: 14,
+    backgroundColor: 'rgba(8, 18, 34, 0.84)', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 9,
+    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.34)',
   },
   wmCornerSite: {
-    fontSize: 13, fontWeight: '900', color: C.white, letterSpacing: 0.4,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2,
+    fontSize: 20, fontWeight: '900', color: C.white, letterSpacing: 0.5,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
   },
   wmCornerDate: {
-    fontSize: 12, fontWeight: '700', color: '#e2ecf8', marginTop: 1, fontVariant: ['tabular-nums'],
-    textShadowColor: 'rgba(0, 0, 0, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2,
+    fontSize: 16, fontWeight: '800', color: '#eaf2ff', marginTop: 2, fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0, 0, 0, 0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
   },
   wmStageBackdrop: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(6, 13, 24, 0.94)',

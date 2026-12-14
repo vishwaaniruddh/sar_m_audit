@@ -1,4 +1,17 @@
-export const API_ROOT = (import.meta.env.VITE_API_ROOT || (import.meta.env.DEV ? '/api' : '../api')).replace(/\/$/, '')
+function resolveApiRoot() {
+  if (import.meta.env.VITE_API_ROOT && import.meta.env.VITE_API_ROOT !== '../api') {
+    return import.meta.env.VITE_API_ROOT.replace(/\/$/, '')
+  }
+  if (import.meta.env.DEV) return '/api'
+  if (typeof window !== 'undefined') {
+    const path = window.location.pathname
+    if (path.startsWith('/global_mAudit')) return '/global_mAudit/api'
+    if (path.includes('/dist/')) return '../api'
+  }
+  return '/api'
+}
+
+export const API_ROOT = resolveApiRoot()
 export function evidenceUrl(id) { return `${API_ROOT}/evidence/${id}` }
 let csrfToken = null
 

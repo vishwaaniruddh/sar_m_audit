@@ -412,36 +412,37 @@ if ($resource === 'visits') {
                 foreach (['C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'] as $cand) {
                     if (is_file($cand)) { $fontPath = $cand; break; }
                 }
-                $bgCol = imagecolorallocatealpha($im, 8, 18, 34, 28);
-                $borderCol = imagecolorallocatealpha($im, 255, 255, 255, 90);
+                $bgCol = imagecolorallocatealpha($im, 8, 18, 34, 24);
+                $borderCol = imagecolorallocatealpha($im, 255, 255, 255, 80);
                 $white = imagecolorallocate($im, 255, 255, 255);
                 $sub = imagecolorallocate($im, 226, 236, 248);
-                $margin = max(14, intdiv($w, 45));
-                $padX = max(12, intdiv($w, 60));
-                $padY = max(8, intdiv($w, 85));
+                $margin = max(18, intdiv($w, 40));
+                $padX = max(16, intdiv($w, 48));
+                $padY = max(12, intdiv($w, 68));
                 if ($fontPath && function_exists('imagettftext')) {
-                    $fontSize = max(13, min(32, intdiv($w, 36)));
+                    $fontSize = max(20, min(46, intdiv($w, 24)));
+                    $subSize = max(17, $fontSize - 3);
                     $b1 = imagettfbbox($fontSize, 0, $fontPath, $wmSite);
-                    $b2 = imagettfbbox($fontSize - 1, 0, $fontPath, $wmTime);
+                    $b2 = imagettfbbox($subSize, 0, $fontPath, $wmTime);
                     $tw = max(abs($b1[2] - $b1[0]), abs($b2[2] - $b2[0]));
-                    $lh = (int)round($fontSize * 1.38);
+                    $lh = (int)round($fontSize * 1.42);
                     $boxW = $tw + ($padX * 2);
                     $boxH = ($lh * 2) + ($padY * 2);
                     $x1 = $margin;
-                    $y2 = $h - $margin;
-                    $y1 = max(0, $y2 - $boxH);
+                    $y1 = $margin;
+                    $y2 = min($h, $y1 + $boxH);
                     imagefilledrectangle($im, $x1, $y1, $x1 + $boxW, $y2, $bgCol);
                     imagerectangle($im, $x1, $y1, $x1 + $boxW, $y2, $borderCol);
                     imagettftext($im, $fontSize, 0, $x1 + $padX, $y1 + $padY + $fontSize, $white, $fontPath, $wmSite);
-                    imagettftext($im, max(11, $fontSize - 1), 0, $x1 + $padX, $y1 + $padY + $lh + $fontSize - 1, $sub, $fontPath, $wmTime);
+                    imagettftext($im, $subSize, 0, $x1 + $padX, $y1 + $padY + $lh + $subSize, $sub, $fontPath, $wmTime);
                 } else {
                     $fw = imagefontwidth(5);
                     $fh = imagefontheight(5);
                     $boxW = (max(strlen($wmSite), strlen($wmTime)) * $fw) + ($padX * 2);
                     $boxH = ($fh * 2) + ($padY * 3);
                     $x1 = $margin;
-                    $y2 = $h - $margin;
-                    $y1 = max(0, $y2 - $boxH);
+                    $y1 = $margin;
+                    $y2 = min($h, $y1 + $boxH);
                     imagefilledrectangle($im, $x1, $y1, $x1 + $boxW, $y2, $bgCol);
                     imagerectangle($im, $x1, $y1, $x1 + $boxW, $y2, $borderCol);
                     imagestring($im, 5, $x1 + $padX, $y1 + $padY, $wmSite, $white);
