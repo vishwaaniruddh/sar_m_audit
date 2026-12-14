@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+
+    <title>Sar M Audit</title>
+
+    <defs>
+        <linearGradient id="navy" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#061D48" />
+            <stop offset="100%" stop-color="#000D30" />
+        </linearGradient>
+
+        <linearGradient id="cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00E5FF" />
+            <stop offset="100%" stop-color="#00BDEB" />
+        </linearGradient>
+    </defs>
+
+    <!-- App icon background -->
+    <rect width="512" height="512" rx="105" fill="url(#navy)" />
+
+    <!-- Letter S -->
+    <path fill="#FFFFFF" d="
+    M280 106
+    H153
+    C98 106 62 139 62 190
+    C62 230 85 253 120 272
+    L194 312
+    C218 325 217 356 185 356
+    H65
+    V406
+    H188
+    C242 406 272 372 272 326
+    C272 290 252 266 218 247
+    L141 206
+    C110 189 124 156 154 156
+    H280 Z" />
+
+    <!-- Letter M with integrated checkmark -->
+    <path fill="url(#cyan)" d="
+    M197 197
+    Q197 182 212 182
+    H248
+    Q255 182 261 189
+    L317 245
+    L407 146
+    Q413 140 421 140
+    H439
+    Q452 140 452 153
+    V382
+    Q452 394 440 394
+    H412
+    Q400 394 400 382
+    V225
+    L327 307
+    Q317 318 307 307
+    L226 226
+    L197 226 Z" />
+
+</svg>

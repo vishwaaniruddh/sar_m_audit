@@ -3303,3 +3303,71 @@ thead .cal-sticky-col {
   .main-area { margin: 0; }
   .content { width: 100%; max-width: none; padding: 0; }
 }
+
+.brand-logo-svg {
+  box-shadow: 0 6px 16px rgba(3, 13, 48, 0.35);
+}
+
+.reveal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at 50% 42%, #10294a 0%, #030817 75%);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.reveal-stage {
+  width: min(860px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.reveal-canvas {
+  width: 100%;
+  display: block;
+  border-radius: 18px;
+  border: 1px solid #20304c;
+  aspect-ratio: 16 / 10;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.reveal-track {
+  height: 3px;
+  background: #23314a;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.reveal-progress {
+  height: 100%;
+  width: 0;
+  background: #00d9f5;
+}
+
+.reveal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  color: #8ba5cc;
+}
+
+.reveal-skip {
+  border: 1px solid #2e4266;
+  background: #10203b;
+  color: #e6f2ff;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reveal-skip:hover {
+  background: #1b3158;
+}

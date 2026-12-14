@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { apiGet, apiPatch, apiPost, evidenceUrl, getSession, signIn, signOut } from './api.js'
 import { exportVisitsPdf, exportVisitsPptx } from './exportReport.js'
+import { BrandLogo, LogoRevealOverlay } from './LogoReveal.jsx'
 
 const groups = [
   {
@@ -178,6 +179,7 @@ function EmptyState({ title, copy }) {
 export default function App() {
   const initialRoute = useMemo(() => parseRouteFromLocation(), [])
   const [session, setSession] = useState(null)
+  const [showReveal, setShowReveal] = useState(false)
   const [checkingSession, setCheckingSession] = useState(true)
   const [authError, setAuthError] = useState('')
   const [active, setActive] = useState(initialRoute.page)
@@ -355,6 +357,7 @@ export default function App() {
     try {
       const user = await signIn(email, password)
       setSession(user)
+      setShowReveal(true)
       const target = parseRouteFromLocation().page || 'Dashboard'
       setActive(target)
       syncUrl(target)
@@ -592,9 +595,10 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {showReveal ? <LogoRevealOverlay onComplete={() => setShowReveal(false)} /> : null}
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark"><span>S</span><i /></div>
+          <BrandLogo size={38} className="brand-logo-svg" />
           <div>
             <strong>Sar<span>MAudit</span></strong>
             <small>GLOBAL OPERATIONS</small>
@@ -930,7 +934,7 @@ function LoginPage({ onLogin, error }) {
   return (
     <main className="login-screen">
       <div className="login-brand">
-        <div className="brand-mark"><span>S</span><i /></div>
+        <BrandLogo size={46} className="brand-logo-svg" />
         <div><strong>Sar<span>MAudit</span></strong><small>GLOBAL OPERATIONS</small></div>
       </div>
       <form className="login-card" onSubmit={submit}>

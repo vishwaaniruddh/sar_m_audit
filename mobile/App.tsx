@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, Alert, AppState, Dimensions, Image, Keyboard, Modal, Platform, Pressable,
+  ActivityIndicator, Alert, Animated, AppState, Dimensions, Easing, Image, Keyboard, Modal, Platform, Pressable,
   RefreshControl, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View,
   type ImageSourcePropType,
 } from 'react-native'
@@ -244,10 +244,15 @@ export default function App() {
   )
 }
 
+const BRAND_LOGO_IMG = require('./assets/sarmaudit-logo.png')
+const BRAND_LOGO_S_IMG = require('./assets/sarmaudit-logo-s.png')
+const BRAND_LOGO_M_IMG = require('./assets/sarmaudit-logo-m.png')
+
 function MainApp() {
   const { t } = useI18n()
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState<FieldUser | null>(null)
+  const [showReveal, setShowReveal] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [sites, setSites] = useState<Site[]>([])
   const [assignments, setAssignments] = useState<SiteAssignment[]>([])
@@ -593,6 +598,7 @@ function MainApp() {
       const result = await login(email.trim(), password)
       setUser(result.user)
       setToken(result.access_token)
+      setShowReveal(true)
       setBanner('')
       const granted = await requestNotificationPermissions()
       setNotifPermission(granted ? 'granted' : 'denied')
@@ -933,6 +939,8 @@ function MainApp() {
 
   if (!user) return <LoginScreen busy={busy} onLogin={handleLogin} />
 
+  if (showReveal) return <LogoRevealScreen onDone={() => setShowReveal(false)} />
+
   if (cameraQuestion && currentDraft) {
     return (
       <CameraScreen
@@ -1040,7 +1048,7 @@ function MainApp() {
       <StatusBar barStyle="dark-content" />
       <View style={s.topbar}>
         <View style={s.brandLine}>
-          <View style={s.brandMark}><Text style={s.brandLetter}>S</Text></View>
+          <Image source={BRAND_LOGO_IMG} style={s.brandMarkImg} resizeMode="cover" />
           <View>
             <Text style={s.brandName}>SARMAUDIT</Text>
             <Text style={s.brandSub}>{t('FIELD OPERATIONS')}</Text>
@@ -1182,6 +1190,87 @@ function MainApp() {
   )
 }
 
+function LogoRevealScreen({ onDone }: { onDone: () => void }) {
+  const timeline = useRef(new Animated.Value(0)).current
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+
+  useEffect(() => {
+    const anim = Animated.timing(timeline, {
+      toValue: 5,
+      duration: 5000,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    })
+    anim.start(({ finished }) => {
+      if (finished) doneRef.current()
+    })
+    return () => anim.stop()
+  }, [timeline])
+
+  const cardOpacity = timeline.interpolate({ inputRange: [0, 0.72, 5], outputRange: [0, 1, 1] })
+  const cardScale = timeline.interpolate({
+    inputRange: [0, 0.72, 2.35, 3.15, 5],
+    outputRange: [0.72, 1.0, 1.0, 0.92, 0.92],
+  })
+  const cardLift = timeline.interpolate({
+    inputRange: [0, 2.35, 3.15, 5],
+    outputRange: [0, 0, -24, -24],
+  })
+  const sRevealW = timeline.interpolate({ inputRange: [0, 0.38, 1.62, 5], outputRange: [0, 0, 172, 172] })
+  const mRevealW = timeline.interpolate({ inputRange: [0, 1.35, 2.47, 5], outputRange: [0, 0, 172, 172] })
+  const sheenX = timeline.interpolate({ inputRange: [0, 2.48, 3.3, 5], outputRange: [-180, -180, 260, 260] })
+  const wordOpacity = timeline.interpolate({ inputRange: [0, 2.67, 3.59, 5], outputRange: [0, 0, 1, 1] })
+  const wordY = timeline.interpolate({ inputRange: [0, 2.67, 3.59, 5], outputRange: [18, 18, 0, 0] })
+  const lineW = timeline.interpolate({ inputRange: [0, 3.13, 3.85, 5], outputRange: [0, 0, 150, 150] })
+  const lineOpacity = timeline.interpolate({ inputRange: [0, 3.13, 3.6, 5], outputRange: [0, 0, 1, 1] })
+  const progressW = timeline.interpolate({ inputRange: [0, 5], outputRange: ['0%', '100%'] })
+
+  return (
+    <SafeAreaView style={s.revealSafe} edges={['top', 'bottom', 'left', 'right']}>
+      <StatusBar barStyle="light-content" />
+      <View style={s.revealBgGlow} />
+      <View style={s.revealTopRow}>
+        <Text style={s.revealTag}>SAR M AUDIT · WELCOME</Text>
+        <Pressable onPress={onDone} style={s.revealSkipBtn}>
+          <Text style={s.revealSkipText}>Skip →</Text>
+        </Pressable>
+      </View>
+
+      <View style={s.revealCenter}>
+        <Animated.View
+          style={[
+            s.revealCard,
+            {
+              opacity: cardOpacity,
+              transform: [{ translateY: cardLift }, { scale: cardScale }],
+            },
+          ]}
+        >
+          <Animated.View style={[s.revealLayerClip, { width: sRevealW }]}>
+            <Image source={BRAND_LOGO_S_IMG} style={s.revealLayerImg} resizeMode="contain" />
+          </Animated.View>
+          <Animated.View style={[s.revealLayerClip, { width: mRevealW }]}>
+            <Image source={BRAND_LOGO_M_IMG} style={s.revealLayerImg} resizeMode="contain" />
+          </Animated.View>
+          <Animated.View style={[s.revealSheen, { transform: [{ translateX: sheenX }, { rotate: '-20deg' }] }]} />
+        </Animated.View>
+
+        <Animated.View style={{ alignItems: 'center', opacity: wordOpacity, transform: [{ translateY: wordY }] }}>
+          <Text style={s.revealTitle}>Sar M Audit</Text>
+          <Animated.View style={[s.revealLine, { width: lineW, opacity: lineOpacity }]} />
+        </Animated.View>
+      </View>
+
+      <View style={s.revealFooter}>
+        <View style={s.revealTrack}>
+          <Animated.View style={[s.revealProgress, { width: progressW }]} />
+        </View>
+      </View>
+    </SafeAreaView>
+  )
+}
+
 function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string, password: string) => void }) {
   const { t } = useI18n()
   const insets = useSafeAreaInsets()
@@ -1219,7 +1308,7 @@ function LoginScreen({ busy, onLogin }: { busy: string; onLogin: (email: string,
             <LanguageSwitcher variant="header" />
           </View>
           <View style={s.loginBrand}>
-            <View style={s.loginMark}><Text style={s.loginMarkText}>S</Text></View>
+            <Image source={BRAND_LOGO_IMG} style={s.loginMarkImg} resizeMode="cover" />
             <Text style={s.loginBrandName}>SARMAUDIT</Text>
             <Text style={s.loginTag}>SITE VISIT · FIELD PROOF · COMPLIANCE</Text>
           </View>
@@ -3156,6 +3245,7 @@ const s = StyleSheet.create({
     borderBottomColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   brandLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMarkImg: { width: 38, height: 38, borderRadius: 10 },
   brandMark: { width: 38, height: 38, borderRadius: 10, backgroundColor: C.blue, alignItems: 'center', justifyContent: 'center' },
   brandLetter: { fontSize: 22, fontWeight: '900', color: C.white },
   brandName: { fontSize: 16, fontWeight: '900', letterSpacing: 1, color: C.navy },
@@ -3639,6 +3729,7 @@ const s = StyleSheet.create({
   loginWrap: { flex: 1 },
   loginScroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 24 },
   loginBrand: { alignItems: 'center', marginBottom: 24 },
+  loginMarkImg: { width: 64, height: 64, borderRadius: 16, marginBottom: 10 },
   loginMark: { width: 54, height: 54, borderRadius: 15, backgroundColor: '#4882d6', alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   loginMarkText: { fontSize: 30, fontWeight: '900', color: C.white },
   loginBrandName: { fontSize: 20, fontWeight: '900', letterSpacing: 2, color: C.white },
@@ -3657,4 +3748,36 @@ const s = StyleSheet.create({
   secureIcon: { fontSize: 15, color: '#3b8c6b' },
   secureText: { fontSize: 13, color: C.muted },
   loginFooter: { textAlign: 'center', fontSize: 11, fontWeight: '700', letterSpacing: 1, color: '#9ab0ca', marginTop: 20 },
+
+  /* Post-login 5s Reveal */
+  revealSafe: { flex: 1, backgroundColor: '#030817' },
+  revealBgGlow: {
+    position: 'absolute', alignSelf: 'center', top: '24%', width: 340, height: 340, borderRadius: 170,
+    backgroundColor: '#10294a', opacity: 0.72,
+  },
+  revealTopRow: {
+    paddingHorizontal: 20, paddingTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  revealTag: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: '#8ba5cc' },
+  revealSkipBtn: {
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#10203b',
+    borderWidth: 1, borderColor: '#2e4266',
+  },
+  revealSkipText: { fontSize: 12, fontWeight: '700', color: '#e6f2ff' },
+  revealCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  revealCard: {
+    width: 172, height: 172, borderRadius: 36, backgroundColor: '#061D48',
+    borderWidth: 1, borderColor: 'rgba(68,136,198,0.4)', overflow: 'hidden', position: 'relative',
+    shadowColor: '#00cfff', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.25, shadowRadius: 20, elevation: 10,
+  },
+  revealLayerClip: { position: 'absolute', left: 0, top: 0, height: 172, overflow: 'hidden' },
+  revealLayerImg: { width: 172, height: 172 },
+  revealSheen: {
+    position: 'absolute', top: -40, width: 58, height: 252, backgroundColor: 'rgba(198,247,255,0.22)',
+  },
+  revealTitle: { fontSize: 32, fontWeight: '800', color: '#f6faff', letterSpacing: 0.3, marginTop: 4 },
+  revealLine: { height: 2, backgroundColor: '#00d8f0', borderRadius: 2, marginTop: 10 },
+  revealFooter: { paddingHorizontal: 28, paddingBottom: 24 },
+  revealTrack: { height: 3, backgroundColor: '#23314a', borderRadius: 4, overflow: 'hidden' },
+  revealProgress: { height: '100%', backgroundColor: '#00d9f5' },
 })
