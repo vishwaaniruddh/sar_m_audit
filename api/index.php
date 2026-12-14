@@ -54,15 +54,47 @@ function db(array $config): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
     $db = $config['db'];
-    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', $db['host'], $db['port'], $db['database'], $db['charset']);
-    try {
-        $pdo = new PDO($dsn, $db['username'], $db['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]);
-        $pdo->exec("SET time_zone = '+05:30'");
-    } catch (PDOException $e) {
-        error_log('SarMAudit database connection failed: ' . $e->getMessage());
-        respond(['error' => 'Database connection failed. Check the local API configuration.'], 503);
+    $port = (int)($db['port'] ?? 3306);
+    $charset = $db['charset'] ?? 'utf8mb4';
+    $dsnList = [];
+
+    $primaryHost = (string)($db['host'] ?? '127.0.0.1');
+    if ($primaryHost === 'localhost') {
+        $dsnList[] = sprintf('mysql:host=localhost;dbname=%s;charset=%s', $db['database'], $charset);
+        $dsnList[] = sprintf('mysql:host=127.0.0.1;port=%d;dbname=%s;charset=%s', $port, $db['database'], $charset);
+    } else {
+        $dsnList[] = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $primaryHost, $port, $db['database'], $charset);
+        if (($config['env'] ?? '') === 'production') {
+            $dsnList[] = sprintf('mysql:host=localhost;dbname=%s;charset=%s', $db['database'], $charset);
+            $dsnList[] = sprintf('mysql:host=127.0.0.1;port=%d;dbname=%s;charset=%s', $port, $db['database'], $charset);
+        }
     }
-    return $pdo;
+    if (!empty($db['remote_host'])) {
+        $dsnList[] = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $db['remote_host'], $port, $db['database'], $charset);
+    }
+    $dsnList = array_values(array_unique($dsnList));
+
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 5,
+    ];
+
+    $lastError = null;
+    foreach ($dsnList as $dsn) {
+        try {
+            $pdo = new PDO($dsn, $db['username'], $db['password'], $options);
+            try { $pdo->exec("SET time_zone = '+05:30'"); } catch (Throwable) {}
+            return $pdo;
+        } catch (PDOException $e) {
+            $lastError = $e;
+        }
+    }
+
+    error_log('SarMAudit database connection failed: ' . ($lastError ? $lastError->getMessage() : 'unknown error'));
+    $diag = ($config['env'] ?? 'unknown') . ':' . ($lastError ? $lastError->getCode() : '0');
+    respond(['error' => 'Database connection failed. Check the API configuration.', 'diag' => $diag], 503);
 }
 function authorizationHeader(): string {
     $raw = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
